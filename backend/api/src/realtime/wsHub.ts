@@ -1,5 +1,6 @@
 import type { IncomingMessage, Server as HttpServer } from "node:http";
 import type { Duplex } from "node:stream";
+import proxyaddr from "proxy-addr";
 import { WebSocket, WebSocketServer } from "ws";
 import type { MatchRecord, WsServerMessage } from "../domain/types.js";
 import { normalizeClientIp } from "../routes/auth.js";
@@ -79,8 +80,10 @@ export function attachWsHub(params: {
   store: ApiStore;
   bus: RealtimeBus;
   limits?: WsHubLimits;
+  trustedProxyHops?: number;
 }): WsHub {
   const { server, store, bus, limits } = params;
+  const trustedProxyHops = params.trustedProxyHops ?? 0;
   const maxPayloadBytes = limits?.maxPayloadBytes ?? DEFAULT_MAX_PAYLOAD_BYTES;
   const maxConnections = limits?.maxConnections ?? DEFAULT_MAX_CONNECTIONS;
   const maxConnectionsPerIp = limits?.maxConnectionsPerIp ?? DEFAULT_MAX_CONNECTIONS_PER_IP;
@@ -129,7 +132,11 @@ export function attachWsHub(params: {
       return;
     }
 
-    const ip = normalizeClientIp(req.socket?.remoteAddress);
+    const ip = normalizeClientIp(
+      trustedProxyHops > 0
+        ? proxyaddr(req, (_addr, index) => index < trustedProxyHops)
+        : req.socket?.remoteAddress
+    );
     const currentIpCount = ipConnections.get(ip) ?? 0;
     if (currentIpCount >= maxConnectionsPerIp) {
       rejectUpgrade(socket, 429, "Too many WebSocket connections from this IP.");

@@ -12,6 +12,33 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: krikbuzz_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d krikbuzz_ci"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:8.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/krikbuzz_ci
+      REDIS_URL: redis://127.0.0.1:6379
+      JWT_SECRET: ci-only-secret-at-least-32-characters
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,7 +56,12 @@ jobs:
         run: |
           npm run typecheck
           npm test
+          PG_TEST_DATABASE_URL="$DATABASE_URL" npx vitest run \
+            tests/pgStore.leaderboard.test.ts \
+            tests/pgStore.summaries.test.ts \
+            --no-file-parallelism
           npm run build
+          node scripts/local-integration.mjs
       - name: Install frontend dependencies
         working-directory: frontend/web
         run: npm ci
@@ -41,3 +73,36 @@ jobs:
           npm run build
       - name: Build backend container
         run: docker build --tag krikbuzz-api:${{ github.sha }} backend/api
+      - name: Smoke-test backend container
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --detach --name krikbuzz-api-smoke \
+            --network host \
+            --read-only \
+            --tmpfs /tmp:rw,noexec,nosuid,size=16m \
+            --cap-drop ALL \
+            --security-opt no-new-privileges:true \
+            --health-interval 2s \
+            --health-start-period 2s \
+            --env NODE_ENV=production \
+            --env PORT=4000 \
+            --env STORAGE_DRIVER=postgres \
+            --env DATABASE_URL \
+            --env REDIS_URL \
+            --env JWT_SECRET \
+            --env CORS_ORIGIN=http://127.0.0.1:5173 \
+            --env DEMO_SIMULATOR_ENABLED=false \
+            krikbuzz-api:${{ github.sha }}
+          trap 'docker logs krikbuzz-api-smoke; docker rm --force krikbuzz-api-smoke' EXIT
+          for attempt in {1..30}; do
+            health_body="$(curl --fail --silent http://127.0.0.1:4000/api/health || true)"
+            container_health="$(docker inspect --format '{{.State.Health.Status}}' krikbuzz-api-smoke)"
+            if [ "$health_body" = '{"status":"ok"}' ] && [ "$container_health" = 'healthy' ]; then
+              break
+            fi
+            sleep 1
+          done
+          test "$(curl --fail --silent http://127.0.0.1:4000/api/health)" = '{"status":"ok"}'
+          test "$(docker inspect --format '{{.Config.User}}' krikbuzz-api-smoke)" = 'node'
+          test "$(docker inspect --format '{{.State.Health.Status}}' krikbuzz-api-smoke)" = 'healthy'

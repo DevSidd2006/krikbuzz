@@ -67,6 +67,7 @@ const sampleBall: BallEvent = {
 
 const sampleFacts: MatchFacts = {
   matchId: "demo",
+  title: "Bengaluru XI vs Mumbai XI",
   asOfSeq: 12,
   status: "completed",
   currentInnings: 2,
@@ -377,5 +378,105 @@ describe("AI provider: Groq primary with OpenRouter failover", () => {
 
     const result = await createAiProvider(makeConfig()).moderateChat("A close match today");
     expect(result.allowed).toBe(false);
+  });
+
+  it("continues to NVIDIA when the middle OpenRouter provider throws a network error", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response("groq 429", { status: 429 }))
+      .mockRejectedValueOnce(new Error("OpenRouter network reset"))
+      .mockResolvedValueOnce(nvidiaOk("NVIDIA rescued the commentary."));
+
+    const result = await createAiProvider(makeConfig()).generateBallCommentary(sampleBall);
+
+    expect(result).toBe("NVIDIA rescued the commentary.");
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(String(fetchSpy.mock.calls[2]?.[0])).toContain("integrate.api.nvidia.com");
+  });
+
+  it("continues to NVIDIA when OpenRouter mode throws a network error", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockRejectedValueOnce(new Error("OpenRouter unreachable"))
+      .mockResolvedValueOnce(
+        nvidiaOk(
+          "Bengaluru XI posted 10/10 in 2.0 overs.\nV. Kohli scored 10 runs off 3 balls.\nK. Patel took 6 wickets for 0 runs."
+        )
+      );
+
+    const result = await createAiProvider(
+      makeConfig({ aiProvider: "openrouter", groqApiKey: null })
+    ).generateInningsHighlights(sampleFacts, 1);
+
+    expect(result.source).toBe("llm");
+    expect(result.highlights).toHaveLength(3);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(String(fetchSpy.mock.calls[1]?.[0])).toContain("integrate.api.nvidia.com");
+  });
+
+  it("replaces a summary highlight that cites a number absent from match facts", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content:
+                  "Bengaluru XI posted 10/10 in 2.0 overs.\nV. Kohli scored 99 runs off 3 balls.\nK. Patel dominated with 6 wickets for 0 runs."
+              }
+            }
+          ]
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    );
+
+    const result = await createAiProvider(makeConfig()).generateInningsHighlights(sampleFacts, 1);
+
+    expect(result.highlights[0]).toContain("10/10");
+    expect(result.highlights[1]).toBe("V. Kohli top-scored with 10 (3b).");
+    expect(result.highlights.join(" ")).not.toContain("99");
+    expect(result.source).toBe("fallback");
+  });
+
+  it("refuses an Ask LLM answer that cites a number absent from match facts", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "V. Kohli has scored 99 runs in this match." } }]
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    );
+
+    const result = await createAiProvider(makeConfig()).answerMatchQuestion(
+      "Compare the two captains",
+      sampleFacts
+    );
+
+    expect(result.grounded).toBe(false);
+    expect(result.answer).not.toContain("99");
+    expect(result.answer.toLowerCase()).toContain("not available");
+  });
+
+  it("returns a grounded Ask LLM answer when every number is present in match facts", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: "V. Kohli has scored 10 runs off 3 balls." } }]
+        }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      )
+    );
+
+    const result = await createAiProvider(makeConfig()).answerMatchQuestion(
+      "Compare the two captains",
+      sampleFacts
+    );
+
+    expect(result).toEqual({
+      answer: "V. Kohli has scored 10 runs off 3 balls.",
+      grounded: true
+    });
   });
 });

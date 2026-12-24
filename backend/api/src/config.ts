@@ -5,6 +5,7 @@ const EnvSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(4000),
   CORS_ORIGIN: z.string().default("http://localhost:5173"),
+  TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(10).default(0),
   STORAGE_DRIVER: z.enum(["postgres", "memory"]).default("postgres"),
   DATABASE_URL: z.string().optional(),
   REDIS_URL: z.string().optional(),
@@ -34,6 +35,7 @@ export interface AppConfig {
   nodeEnv: "development" | "test" | "production";
   port: number;
   corsOrigin: string;
+  trustProxyHops: number;
   storageDriver: "postgres" | "memory";
   databaseUrl: string | null;
   redisUrl: string | null;
@@ -81,6 +83,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     nodeEnv: parsed.NODE_ENV,
     port: parsed.PORT,
     corsOrigin: parsed.CORS_ORIGIN,
+    trustProxyHops: parsed.TRUST_PROXY_HOPS,
     storageDriver: parsed.STORAGE_DRIVER,
     databaseUrl: parsed.DATABASE_URL?.trim() || null,
     redisUrl: parsed.REDIS_URL?.trim() || null,

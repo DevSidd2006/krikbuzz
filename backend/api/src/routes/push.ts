@@ -2,6 +2,7 @@ import { Router } from "express";
 import { optionalAuth, type AuthenticatedRequest } from "../auth/security.js";
 import type { AppConfig } from "../config.js";
 import {
+  AppError,
   PushSubscribeBodySchema,
   PushUnsubscribeBodySchema
 } from "../domain/types.js";
@@ -20,6 +21,10 @@ export function createPushRouter(params: {
     optionalAuth(config),
     asyncHandler(async (req: AuthenticatedRequest, res) => {
       const body = parseSchema(PushSubscribeBodySchema, req.body);
+      const match = await store.getMatch(body.matchId);
+      if (!match) {
+        throw new AppError({ status: 404, code: "NOT_FOUND", message: "Match not found." });
+      }
       await store.upsertPushSubscription({
         matchId: body.matchId,
         userId: req.authUser?.id ?? null,

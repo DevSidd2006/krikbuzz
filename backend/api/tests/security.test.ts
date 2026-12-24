@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import { createAiProvider } from "../src/ai/provider.js";
 import { createApp } from "../src/app.js";
-import { hashPassword } from "../src/auth/security.js";
+import { hashPassword, signToken } from "../src/auth/security.js";
 import { loadConfig } from "../src/config.js";
 import { AppError } from "../src/domain/types.js";
 import { attachWsHub, type WsHubLimits } from "../src/realtime/wsHub.js";
@@ -126,7 +126,7 @@ describe("Backend security P1 controls", () => {
       await Promise.all([rateLimiter.close(), bus.close(), store.close()]);
     });
 
-    return { app, store, bus, server, wsHub, baseWs };
+    return { app, config, store, bus, server, wsHub, baseWs };
   }
 
   it("rate limits /api/auth/signup per IP before running scrypt or creating users", async () => {
@@ -216,6 +216,50 @@ describe("Backend security P1 controls", () => {
       .get("/api/auth/me")
       .set("Authorization", `Bearer ${token}`);
     expect(meOk.status).toBe(200);
+  });
+
+  it("revalidates the admin role against the store so stale tokens cannot escalate", async () => {
+    const { app, config } = await setupHttpAndWs();
+
+    const signup = await request(app)
+      .post("/api/auth/signup")
+      .send({ email: "fan-role@example.com", password: "password123", name: "Fan Role" });
+    expect(signup.status).toBe(201);
+    const fan = signup.body.user as { id: string; email: string; name: string };
+
+    // Token signed while the account was admin, or forged claims, must not
+    // outlive a role change: the store is the source of truth.
+    const staleAdminToken = signToken(
+      { id: fan.id, email: fan.email, name: fan.name, role: "admin" },
+      config
+    );
+    const demoted = await request(app)
+      .post("/api/matches/demo/simulate")
+      .set("Authorization", `Bearer ${staleAdminToken}`)
+      .send({ runsBatter: 1 });
+    expect(demoted.status).toBe(403);
+    expect(demoted.body.error.code).toBe("FORBIDDEN");
+
+    const ghostToken = signToken(
+      { id: "ghost-user-id", email: "ghost@example.com", name: "Ghost", role: "admin" },
+      config
+    );
+    const deleted = await request(app)
+      .post("/api/matches/demo/simulate")
+      .set("Authorization", `Bearer ${ghostToken}`)
+      .send({ runsBatter: 1 });
+    expect(deleted.status).toBe(401);
+
+    // A genuine admin token still passes the store check.
+    const adminLogin = await request(app)
+      .post("/api/auth/login")
+      .send({ email: "admin@krikbuzz.local", password: "admin-pass-123" });
+    expect(adminLogin.status).toBe(200);
+    const adminSim = await request(app)
+      .post("/api/matches/demo/simulate")
+      .set("Authorization", `Bearer ${adminLogin.body.token}`)
+      .send({ runsBatter: 2 });
+    expect(adminSim.status).toBe(201);
   });
 
   it("enforces standalone auth router limits when mounted without an external rateLimiter", async () => {

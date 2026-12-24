@@ -132,6 +132,93 @@ export interface AskResolution {
   grounded: boolean;
 }
 
+type InningsFacts = MatchFacts["innings1"];
+
+interface RequestedTeam {
+  name: string;
+  innings: 1 | 2 | null;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function titleTeams(facts: MatchFacts): string[] {
+  return (typeof facts.title === "string" ? facts.title : "")
+    .split(/\s+vs\.?\s+/i)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+}
+
+function getTeamRefs(facts: MatchFacts): RequestedTeam[] {
+  const first = facts.innings1.team;
+  const refs: RequestedTeam[] = [{ name: first, innings: 1 }];
+  const second =
+    facts.innings2?.team ??
+    titleTeams(facts).find((team) => team.toLowerCase() !== first.toLowerCase());
+  if (second && !refs.some((ref) => ref.name.toLowerCase() === second.toLowerCase())) {
+    refs.push({ name: second, innings: facts.innings2 ? 2 : null });
+  }
+  return refs;
+}
+
+/** Return the single team explicitly named in the question, if any. */
+function detectRequestedTeam(questionLower: string, facts: MatchFacts): RequestedTeam | null {
+  const refs = getTeamRefs(facts);
+  const firstTokenCounts = new Map<string, number>();
+  for (const ref of refs) {
+    const token = ref.name.toLowerCase().split(/\s+/)[0] ?? "";
+    firstTokenCounts.set(token, (firstTokenCounts.get(token) ?? 0) + 1);
+  }
+  const matches = refs.filter((ref) => {
+    const name = ref.name.toLowerCase();
+    if (questionLower.includes(name)) {
+      return true;
+    }
+    const token = name.split(/\s+/)[0] ?? "";
+    return (
+      token.length >= 3 &&
+      firstTokenCounts.get(token) === 1 &&
+      new RegExp(`\\b${escapeRegExp(token)}\\b`).test(questionLower)
+    );
+  });
+  return matches.length === 1 ? matches[0]! : null;
+}
+
+function inningsForTeam(
+  facts: MatchFacts,
+  team: RequestedTeam
+): { innings: 1 | 2; data: InningsFacts } | null {
+  if (team.innings === 2 && facts.innings2) {
+    return { innings: 2, data: facts.innings2 };
+  }
+  if (team.innings === 1) {
+    return { innings: 1, data: facts.innings1 };
+  }
+  return null;
+}
+
+/** Bowlers in an innings spell for the opposing team. */
+function bowlingTeamFor(facts: MatchFacts, innings: 1 | 2): string | null {
+  if (innings === 1) {
+    return (
+      facts.innings2?.team ??
+      titleTeams(facts).find(
+        (team) => team.toLowerCase() !== facts.innings1.team.toLowerCase()
+      ) ??
+      null
+    );
+  }
+  return facts.innings1.team;
+}
+
+function teamDataUnavailable(team: RequestedTeam): AskResolution {
+  return {
+    answer: `No recorded match data is available for ${team.name} yet in this match cycle.`,
+    grounded: false
+  };
+}
+
 export function answerFromMatchFactsDeterministic(
   question: string,
   facts: MatchFacts
@@ -156,16 +243,26 @@ export function answerFromMatchFactsDeterministic(
   }
 
   const active = facts.innings2 ?? facts.innings1;
+  const activeInnings: 1 | 2 = facts.innings2 ? 2 : 1;
+  const requestedTeam = detectRequestedTeam(q, facts);
+  const requestedInnings = requestedTeam ? inningsForTeam(facts, requestedTeam) : null;
+  if (requestedTeam && !requestedInnings) {
+    return teamDataUnavailable(requestedTeam);
+  }
 
   if (/\b(top scorer|highest scorer|most runs|leading run)\b/.test(q)) {
     const allBatters = [
       ...facts.innings1.batters.map((b) => ({ ...b, team: facts.innings1.team })),
       ...(facts.innings2?.batters.map((b) => ({ ...b, team: facts.innings2!.team })) ?? [])
-    ].sort((a, b) => b.runs - a.runs || a.balls - b.balls);
+    ]
+      .filter((b) => !requestedTeam || b.team === requestedTeam.name)
+      .sort((a, b) => b.runs - a.runs || a.balls - b.balls);
     const leader = allBatters[0];
     if (!leader || leader.balls === 0) {
       return {
-        answer: "No batter runs have been recorded yet in this match cycle.",
+        answer: requestedTeam
+          ? `No batter runs have been recorded yet for ${requestedTeam.name} in this match cycle.`
+          : "No batter runs have been recorded yet in this match cycle.",
         grounded: false
       };
     }
@@ -176,14 +273,19 @@ export function answerFromMatchFactsDeterministic(
   }
 
   if (/\b(top bowler|best bowler|most wickets|leading wicket)\b/.test(q)) {
+    const innings1BowlingTeam = bowlingTeamFor(facts, 1) ?? "";
     const allBowlers = [
-      ...facts.innings1.bowlers.map((b) => ({ ...b, team: facts.innings1.team })),
-      ...(facts.innings2?.bowlers.map((b) => ({ ...b, team: facts.innings2!.team })) ?? [])
-    ].sort((a, b) => b.wickets - a.wickets || a.runs - b.runs);
+      ...facts.innings1.bowlers.map((b) => ({ ...b, team: innings1BowlingTeam })),
+      ...(facts.innings2?.bowlers.map((b) => ({ ...b, team: facts.innings1.team })) ?? [])
+    ]
+      .filter((b) => !requestedTeam || b.team === requestedTeam.name)
+      .sort((a, b) => b.wickets - a.wickets || a.runs - b.runs);
     const leader = allBowlers[0];
     if (!leader || leader.legalBalls === 0) {
       return {
-        answer: "No bowling figures have been recorded yet in this match cycle.",
+        answer: requestedTeam
+          ? `No bowling figures have been recorded yet for ${requestedTeam.name} in this match cycle.`
+          : "No bowling figures have been recorded yet in this match cycle.",
         grounded: false
       };
     }
@@ -193,11 +295,20 @@ export function answerFromMatchFactsDeterministic(
     };
   }
 
+  const currentView: { innings: 1 | 2; data: InningsFacts } = {
+    innings: activeInnings,
+    data: active
+  };
+  const selected = requestedTeam ? requestedInnings : currentView;
+
   if (/\b(last wicket|recent wicket|who got out|latest wicket)\b/.test(q)) {
-    const lw = facts.innings2?.lastWicket ?? facts.innings1.lastWicket;
+    if (!selected) {
+      return teamDataUnavailable(requestedTeam!);
+    }
+    const lw = selected.data.lastWicket;
     if (!lw) {
       return {
-        answer: "No wickets have fallen yet in the recorded deliveries.",
+        answer: `No wickets have fallen yet for ${selected.data.team} in this match cycle.`,
         grounded: true
       };
     }
@@ -208,36 +319,45 @@ export function answerFromMatchFactsDeterministic(
   }
 
   if (/\b(extras|wides|no[- ]?balls|byes)\b/.test(q)) {
-    const ex = active.extras;
+    if (!selected) {
+      return teamDataUnavailable(requestedTeam!);
+    }
+    const ex = selected.data.extras;
     return {
-      answer: `${active.team} have ${ex.total} extras in the current innings (${ex.wides} wides, ${ex.noBalls} no-balls, ${ex.byes} byes, ${ex.legByes} leg-byes).`,
+      answer: `${selected.data.team} have ${ex.total} extras in innings ${selected.innings} (${ex.wides} wides, ${ex.noBalls} no-balls, ${ex.byes} byes, ${ex.legByes} leg-byes).`,
       grounded: true
     };
   }
 
   const overMatch = /\bover\s+(\d+)\b/.exec(q);
   if (overMatch?.[1]) {
+    if (!selected) {
+      return teamDataUnavailable(requestedTeam!);
+    }
     const overNum = Number(overMatch[1]);
-    const overRuns = active.overRunsByNumber[overNum];
+    const overRuns = selected.data.overRunsByNumber[overNum];
     if (overRuns === undefined) {
       return {
-        answer: `Over ${overNum} has not been recorded yet in the current innings.`,
+        answer: `Over ${overNum} has not been recorded yet for ${selected.data.team} in this match cycle.`,
         grounded: false
       };
     }
     return {
-      answer: `${active.team} scored ${overRuns} runs in over ${overNum} of innings ${facts.currentInnings}.`,
+      answer: `${selected.data.team} scored ${overRuns} runs in over ${overNum} of innings ${selected.innings}.`,
       grounded: true
     };
   }
 
   if (/\b(score|scorecard|run rate|required|target|overs|how many runs|wickets)\b/.test(q)) {
+    if (!selected) {
+      return teamDataUnavailable(requestedTeam!);
+    }
     const chaseNote =
-      facts.innings2 && facts.target !== null
+      selected.innings === 2 && facts.innings2 && facts.target !== null
         ? ` Target is ${facts.target}; ${facts.innings2.runsNeeded} runs needed from ${facts.innings2.ballsRemaining} balls (RRR ${facts.innings2.requiredRunRate ?? 0}).`
         : "";
     return {
-      answer: `${active.team} are ${active.runs}/${active.wickets} in ${active.overs} overs (CRR ${active.runRate}).${chaseNote}`,
+      answer: `${selected.data.team} are ${selected.data.runs}/${selected.data.wickets} in ${selected.data.overs} overs (CRR ${selected.data.runRate}).${chaseNote}`,
       grounded: true
     };
   }

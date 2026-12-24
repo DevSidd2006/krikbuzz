@@ -5,6 +5,7 @@ import type { NextFunction, Request, Response } from "express";
 import { z } from "zod";
 import type { AppConfig } from "../config.js";
 import { AppError, UserRoleSchema, type PublicUser, type UserRole } from "../domain/types.js";
+import type { ApiStore } from "../store/types.js";
 
 const scryptAsync = promisify(crypto.scrypt);
 
@@ -145,5 +146,47 @@ export function requireRole(role: UserRole) {
       return;
     }
     next();
+  };
+}
+
+export function requireCurrentRole(store: ApiStore, role: UserRole) {
+  return (req: AuthenticatedRequest, _res: Response, next: NextFunction): void => {
+    const authUser = req.authUser;
+    if (!authUser) {
+      next(
+        new AppError({
+          status: 401,
+          code: "UNAUTHORIZED",
+          message: "Authorization bearer token is required."
+        })
+      );
+      return;
+    }
+    store
+      .findUserById(authUser.id)
+      .then((user) => {
+        if (!user) {
+          next(
+            new AppError({
+              status: 401,
+              code: "UNAUTHORIZED",
+              message: "Account no longer exists."
+            })
+          );
+          return;
+        }
+        if (user.role !== role) {
+          next(
+            new AppError({
+              status: 403,
+              code: "FORBIDDEN",
+              message: `This endpoint requires the ${role} role.`
+            })
+          );
+          return;
+        }
+        next();
+      })
+      .catch(next);
   };
 }

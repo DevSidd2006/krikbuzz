@@ -34,6 +34,7 @@ export const ApiErrorCodeSchema = z.enum([
   "CONFLICT",
   "MODERATION_BLOCKED",
   "RATE_LIMITED",
+  "PAYLOAD_TOO_LARGE",
   "SERVICE_UNAVAILABLE",
   "INTERNAL_ERROR"
 ]);

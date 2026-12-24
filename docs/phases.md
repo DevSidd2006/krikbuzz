@@ -4,9 +4,9 @@
 
 Build the required live cricket match centre, prove it on a public link, and prepare the 20-minute code walkthrough. The competition deadline in `info.md` is 27 December 2026 at 23:59 IST. This plan covers the full product; the mandatory path comes before optional scale and bonus work.
 
-As of 24 December 2026, `backend/api` contains an API server, WebSocket hub, demo simulator, PostgreSQL migration, and automated tests. The reported Postman run passed all 17 HTTP endpoints against in-memory storage and AI fallback. PostgreSQL, Redis, live AI calls, the connected fan UI, and public deployment remain unverified. The phase checkboxes stay open until their stated checks pass in the required environment.
+As of 24 December 2026, `backend/api` contains an API server, WebSocket hub, demo simulator, PostgreSQL migrations, and automated tests. The local release check passed the PostgreSQL-only tests, a two-instance PostgreSQL/Redis persistence and fan-out probe, the 50-client/reconnect suite, the frontend production build, and a hardened production-image smoke test. Public HTTPS/WSS, managed data services, and the deployed multi-instance path remain unverified. The phase checkboxes stay open until their stated checks pass in the required environment.
 
-**Next gate:** Start PostgreSQL, apply the migration, and rerun the match, prediction, chat, and reconnect scenarios against persisted data. Then test Redis fan-out across two API instances if the deployment uses two instances. Build the connected fan UI against this verified API while preparing the public deployment.
+**Next gate:** Rotate exposed provider credentials, authorize the hosting target and cost ceiling, then repeat the release checks against managed PostgreSQL/Redis and the public HTTPS/WSS endpoints. The exact sequence is in [deployment.md](deployment.md).
 
 ## Order and dependencies
 

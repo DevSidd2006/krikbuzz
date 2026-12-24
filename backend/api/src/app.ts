@@ -23,6 +23,8 @@ export function createApp(deps: {
   const { config, store, bus, rateLimiter, aiProvider } = deps;
   const app = express();
 
+  app.set("trust proxy", config.trustProxyHops);
+
   app.use(helmet());
   app.use(
     cors({
@@ -63,19 +65,36 @@ export function createApp(deps: {
       return;
     }
 
-    if (
-      typeof err === "object" &&
-      err !== null &&
-      "type" in err &&
-      (err as { type?: unknown }).type === "entity.parse.failed"
-    ) {
+    if (err instanceof URIError) {
       res.status(400).json({
         error: {
           code: "VALIDATION_ERROR",
-          message: "Malformed JSON request body."
+          message: "Malformed URL encoding."
         }
       });
       return;
+    }
+
+    if (typeof err === "object" && err !== null && "type" in err) {
+      const errorType = (err as { type?: unknown }).type;
+      if (errorType === "entity.parse.failed") {
+        res.status(400).json({
+          error: {
+            code: "VALIDATION_ERROR",
+            message: "Malformed JSON request body."
+          }
+        });
+        return;
+      }
+      if (errorType === "entity.too.large") {
+        res.status(413).json({
+          error: {
+            code: "PAYLOAD_TOO_LARGE",
+            message: "Request body is too large."
+          }
+        });
+        return;
+      }
     }
 
     console.error("Unhandled API error:", err);

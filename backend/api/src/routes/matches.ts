@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import type { AiProvider } from "../ai/provider.js";
-import { requireAuth, requireRole } from "../auth/security.js";
+import { requireAuth, requireCurrentRole } from "../auth/security.js";
 import type { AppConfig } from "../config.js";
 import { computeInningsState } from "../domain/cricket.js";
 import { getNextOpenPredictionOver } from "../domain/predictions.js";
@@ -271,7 +271,7 @@ export function createMatchesRouter(params: {
   router.post(
     "/matches/:id/simulate",
     requireAuth(config),
-    requireRole("admin"),
+    requireCurrentRole(store, "admin"),
     asyncHandler(async (req, res) => {
       const matchId = getMatchIdParam(req);
       const body = parseSchema(SimulateBodySchema, req.body ?? {});

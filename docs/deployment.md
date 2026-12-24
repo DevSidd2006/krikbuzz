@@ -11,6 +11,18 @@ Checked on 24 December 2026 without creating, changing, or publishing resources.
 - Local PostgreSQL 16 and Redis 8 containers are healthy and use Docker volumes. They are development resources, have no restart policy, and are not public release infrastructure.
 - The API and frontend have no current public URL. HTTPS and WSS are therefore not yet testable.
 
+## Local container release check
+
+Verified on 24 December 2026 without changing the running development servers:
+
+- `docker build --tag krikbuzz-api:local-release backend/api` completed successfully from a clean build context.
+- The image started as the non-root `node` user (UID 1000) with a read-only root filesystem, all Linux capabilities dropped, and `no-new-privileges` enabled.
+- A disposable PostgreSQL 16 container became healthy, startup migrations created eight public tables, and `GET /api/health` returned exactly `{"status":"ok"}` with HTTP 200.
+- A disposable Redis 8.2 container became healthy and returned `PONG`; the API startup log confirmed `storage=postgres, redis=true`.
+- The disposable API, PostgreSQL, Redis, and network were removed after the check. Existing services on ports 4000, 5173, 55432, and 56379 were not restarted or modified.
+
+CI now runs the PostgreSQL-only tests, the two-instance PostgreSQL/Redis integration probe, the production image build, and a hardened container health smoke test. The CI dependencies are disposable GitHub Actions service containers, not production infrastructure.
+
 ## Supported deployment shape
 
 Use a platform that supports a continuously running Node process and raw WebSocket upgrades for the API. Vercel can host the static Vite frontend, but its serverless runtime is not the target for this WebSocket API.
@@ -38,6 +50,7 @@ Set these in the hosting platform's secret manager. Do not store them in `.env`,
 - `ADMIN_EMAIL`, `ADMIN_PASSWORD`, and `ADMIN_NAME`
 - `AI_PROVIDER=groq` plus the selected provider keys and models
 - `CORS_ORIGIN`, set to the exact public frontend origin, never `*`
+- `TRUST_PROXY_HOPS`, the exact number of trusted proxy hops (0 = direct, ignore forwarded headers). Set it only after the hosting proxy topology is known; it applies to HTTP `req.ip` rate limits and the WebSocket per-IP connection cap.
 - `DEMO_SIMULATOR_ENABLED=true` and `DEMO_TICK_MS<=3000`
 - `VITE_API_BASE=https://<api-host>/api`
 - `VITE_WS_BASE=wss://<api-host>/ws`
@@ -49,7 +62,7 @@ The previously exposed Groq and NVIDIA credentials must be revoked and replaced 
 1. No API hosting target or public hostname has been authorized.
 2. No managed PostgreSQL or Redis service exists. Local Docker volumes are not a production substitute.
 3. There is no HTTPS/WSS endpoint, DNS record, certificate, backup policy, uptime monitor, or rollback target.
-4. Express does not configure trusted-proxy handling. Before using a reverse proxy, define and test the exact proxy hop count so HTTP rate limits use the real client IP without trusting arbitrary forwarded headers.
+4. The API now supports an exact configured trusted-proxy hop count via `TRUST_PROXY_HOPS` (default 0 = no trust). The exact value must be set once the reverse-proxy topology is chosen so HTTP and WebSocket rate limits use the real client IP without trusting arbitrary forwarded headers.
 5. The health endpoint verifies PostgreSQL but not Redis subscription readiness. Public smoke checks must include a real WebSocket connection and cross-instance Redis fan-out.
 6. The current WebSocket per-IP limit is 100. The required 50-client probe fits, but proxy topology must be verified before larger shared-egress tests.
 7. Provider credentials exposed in chat require rotation.

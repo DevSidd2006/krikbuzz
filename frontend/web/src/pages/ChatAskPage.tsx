@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
+import { PageIntro } from "../components/PageIntro";
 import { api, ApiClientError } from "../lib/api";
 import { formatTime } from "../lib/cricket";
 import { useAuth } from "../state/AuthContext";
@@ -30,10 +31,13 @@ export function ChatAskPage() {
   const [exchanges, setExchanges] = useState<AskExchange[]>([]);
   const nextExchangeId = useRef(1);
   const askInputRef = useRef<HTMLInputElement | null>(null);
-  const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const chatFeedRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const feed = chatFeedRef.current;
+    if (!feed) return;
+    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+    feed.scrollTo({ top: feed.scrollHeight, behavior: reduceMotion ? "auto" : "smooth" });
   }, [chatMessages.length]);
 
   useEffect(() => {
@@ -87,19 +91,43 @@ export function ChatAskPage() {
 
   return (
     <main id="main" className="page">
+      <PageIntro
+        eyebrow="Chat &amp; ask"
+        title="Talk cricket with the room"
+        lede="A moderated fan room with live ball updates, plus quick Q&A answered only from this match's recorded deliveries."
+      >
+        <div className="context-card">
+          <span className="context-label">{match ? "In the room" : "No live match"}</span>
+          {match ? (
+            <>
+              <span className="context-value">
+                {match.score.runs}/{match.score.wickets}
+                <span className="context-sub"> · {match.score.overs} ov</span>
+              </span>
+              <span className="context-sub">{match.title}</span>
+            </>
+          ) : (
+            <span className="context-sub">Chat and Ask open once a match is live.</span>
+          )}
+        </div>
+      </PageIntro>
+
       <div className="split-even">
         <section className="sheet" aria-labelledby="chat-title">
           <div className="sheet-head">
-            <h1 className="sheet-title" id="chat-title">
+            <h2 className="sheet-title" id="chat-title">
               Fan chat
-            </h1>
+            </h2>
             <span className="sheet-meta">Moderated · 5 msgs / 10s</span>
           </div>
 
-          <div className="chat-feed" aria-live="polite">
+          <div className="chat-feed" ref={chatFeedRef} aria-live="polite" aria-label="Fan chat messages">
             {chatMessages.length === 0 ? (
               <div className="sheet-body">
-                <p className="sheet-meta">No messages yet. Say hello to the room.</p>
+                <div className="empty-state compact">
+                  <p className="empty-title">No messages yet</p>
+                  <p className="sheet-meta">Say hello to the room and talk through the match.</p>
+                </div>
               </div>
             ) : (
               chatMessages.map((msg) => {
@@ -118,10 +146,9 @@ export function ChatAskPage() {
                 );
               })
             )}
-            <div ref={chatEndRef} />
           </div>
 
-          <div className="sheet-body stack" style={{ borderTop: "1px solid var(--line)" }}>
+          <div className="sheet-body composer-panel">
             {chatError && (
               <div className="notice notice-red" role="alert">
                 <strong>Message not sent.</strong> {chatError}
@@ -129,31 +156,38 @@ export function ChatAskPage() {
             )}
 
             {user ? (
-              <form className="row" onSubmit={(e) => void handleChatSubmit(e)}>
+              <form className="composer" onSubmit={(e) => void handleChatSubmit(e)}>
                 <label className="sr-only" htmlFor="chatInput">
                   Write a message
                 </label>
                 <input
-                  className="input"
+                  className="input composer-input"
                   id="chatInput"
                   type="text"
                   maxLength={500}
                   value={chatText}
                   onChange={(e) => setChatText(e.target.value)}
                   placeholder="Message match room..."
-                  style={{ flex: 1, minWidth: 160 }}
+                  autoComplete="off"
+                  enterKeyHint="send"
+                  aria-describedby="chatHint"
                   disabled={sendingChat || !match}
                 />
                 <button
-                  className="btn btn-primary btn-sm"
+                  className="btn btn-primary"
                   type="submit"
                   disabled={sendingChat || !match || !chatText.trim()}
                 >
                   {sendingChat ? "Sending..." : "Send"}
                 </button>
+                <p className="field-hint composer-hint" id="chatHint">
+                  {match
+                    ? `${chatText.length}/500 characters · Rate limited to 5 messages every 10 seconds`
+                    : "No live match — chat opens when a match starts."}
+                </p>
               </form>
             ) : (
-              <div className="between">
+              <div className="between signin-prompt">
                 <span className="sheet-meta">Log in to join the chat.</span>
                 <Link className="btn btn-primary btn-sm" to="/account">
                   Log in
@@ -172,11 +206,11 @@ export function ChatAskPage() {
           </div>
 
           <div className="sheet-body stack">
-            <div className="row" aria-label="Suggested questions">
+            <div className="row" role="group" aria-label="Suggested questions">
               {SUGGESTIONS.map((s) => (
                 <button
                   key={s}
-                  className="btn btn-sm"
+                  className="btn btn-sm suggestion-btn"
                   type="button"
                   onClick={() => {
                     setQuestion(s);
@@ -188,54 +222,74 @@ export function ChatAskPage() {
               ))}
             </div>
 
-            {exchanges.length > 0 && (
-              <div className="stack" style={{ gap: 10, paddingTop: 8, borderTop: "1px solid var(--line)" }}>
+            {exchanges.length > 0 ? (
+              <div className="qa-list" aria-live="polite">
                 {exchanges.map((ex) => (
-                  <div key={ex.id} className="stack" style={{ gap: 4 }}>
-                    <div>
-                      <div style={{ fontSize: 11.5, color: "var(--text-3)" }}>Question</div>
-                      <div style={{ fontWeight: 600 }}>{ex.question}</div>
+                  <div key={ex.id} className="qa-item">
+                    <div className="qa-question">
+                      <span className="qa-label">You asked</span>
+                      <span className="qa-ask">{ex.question}</span>
                     </div>
                     <div className={`notice ${ex.grounded ? "notice-green" : "notice-amber"}`}>
                       <div>{ex.answer}</div>
-                      <div style={{ fontSize: 11.5, color: "var(--text-3)", marginTop: 4 }}>
+                      <div className="qa-meta">
                         {ex.grounded ? `As of delivery seq ${ex.asOfSeq}` : "Not available in match data"}
                       </div>
                     </div>
                   </div>
                 ))}
               </div>
+            ) : (
+              <div className="empty-state compact">
+                <p className="empty-title">No questions yet</p>
+                <p className="sheet-meta">
+                  Try a suggestion or ask about scores, batters, or wickets. Answers use only recorded match data.
+                </p>
+              </div>
+            )}
+
+            {asking && (
+              <div className="notice notice-blue" role="status">
+                Checking match data...
+              </div>
             )}
 
             {askError && (
               <div className="notice notice-red" role="alert">
-                {askError}
+                <strong>Question not answered.</strong> {askError}
               </div>
             )}
 
-            <form className="row" onSubmit={(e) => void handleAskSubmit(e)}>
+            <form className="composer" onSubmit={(e) => void handleAskSubmit(e)}>
               <label className="sr-only" htmlFor="askInput">
                 Ask a question
               </label>
               <input
                 ref={askInputRef}
-                className="input"
+                className="input composer-input"
                 id="askInput"
                 type="text"
                 maxLength={400}
                 value={question}
                 onChange={(e) => setQuestion(e.target.value)}
                 placeholder="Ask about scores, batters, or wickets..."
-                style={{ flex: 1, minWidth: 160 }}
+                autoComplete="off"
+                enterKeyHint="send"
+                aria-describedby="askHint"
                 disabled={asking || !match}
               />
               <button
-                className="btn btn-primary btn-sm"
+                className="btn btn-primary"
                 type="submit"
                 disabled={asking || !match || !question.trim()}
               >
                 {asking ? "Asking..." : "Ask"}
               </button>
+              <p className="field-hint composer-hint" id="askHint">
+                {match
+                  ? "Answers come from recorded deliveries only, never outside predictions."
+                  : "No live match — Ask opens when a match starts."}
+              </p>
             </form>
           </div>
         </section>

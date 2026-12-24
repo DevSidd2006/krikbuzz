@@ -48,7 +48,12 @@ async function main(): Promise<void> {
   const aiProvider = createAiProvider(config);
   const app = createApp({ config, store, bus, rateLimiter, aiProvider });
   const server = http.createServer(app);
-  const wsHub = attachWsHub({ server, store, bus });
+  const wsHub = attachWsHub({
+    server,
+    store,
+    bus,
+    trustedProxyHops: config.trustProxyHops
+  });
 
   const demoLoop = config.demoSimulatorEnabled
     ? startDemoSimulatorLoop({

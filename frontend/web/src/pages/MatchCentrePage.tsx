@@ -82,12 +82,17 @@ export function MatchCentrePage() {
 
   if (loading && !match) {
     return (
-      <main id="main" className="page stack" aria-busy="true">
-        <section className="sheet">
-          <div className="sheet-body stack" style={{ gap: 10 }}>
-            <div className="skel" style={{ width: "38%", height: 18 }} />
-            <div className="skel" style={{ width: "100%", height: 24 }} />
-            <div className="skel" style={{ width: "70%" }} />
+      <main id="main" className="page" aria-busy="true">
+        <section className="state-panel" aria-label="Loading live match">
+          <span className="sr-only" role="status">
+            Loading live match data…
+          </span>
+          <div className="stack" style={{ gap: 12 }} aria-hidden="true">
+            <div className="skel" style={{ width: "28%", height: 11 }} />
+            <div className="skel" style={{ width: "56%", height: 24 }} />
+            <div className="skel" style={{ width: "100%", height: 72 }} />
+            <div className="skel" style={{ width: "84%" }} />
+            <div className="skel" style={{ width: "64%" }} />
           </div>
         </section>
       </main>
@@ -97,16 +102,22 @@ export function MatchCentrePage() {
   if (error && !match) {
     return (
       <main id="main" className="page">
-        <div className="notice notice-red stack" role="alert" style={{ gap: 10 }}>
-          <span>
-            <strong>Unable to load match data.</strong> {error}
-          </span>
+        <section className="state-panel stack" aria-labelledby="match-error-title">
           <div>
-            <button className="btn btn-sm" type="button" onClick={() => void refreshAll()}>
+            <p className="eyebrow">Match centre</p>
+            <h1 className="page-title" id="match-error-title" style={{ fontSize: 24 }}>
+              Unable to load match data
+            </h1>
+            <p className="page-lede" role="alert" style={{ color: "var(--text)" }}>
+              {error}
+            </p>
+          </div>
+          <div className="state-actions">
+            <button className="btn btn-primary" type="button" onClick={() => void refreshAll()}>
               Try again
             </button>
           </div>
-        </div>
+        </section>
       </main>
     );
   }
@@ -114,9 +125,23 @@ export function MatchCentrePage() {
   if (!match) {
     return (
       <main id="main" className="page">
-        <div className="notice">
-          <strong>No live matches yet.</strong> When a match starts, scores and commentary appear here automatically.
-        </div>
+        <section className="state-panel stack" aria-labelledby="match-empty-title">
+          <div>
+            <p className="eyebrow">Match centre</p>
+            <h1 className="page-title" id="match-empty-title" style={{ fontSize: 24 }}>
+              No live match yet
+            </h1>
+            <p className="page-lede">
+              When a match starts, scores, at-the-crease stats and ball-by-ball commentary appear here
+              automatically.
+            </p>
+          </div>
+          <div className="state-actions">
+            <button className="btn btn-primary" type="button" onClick={() => void refreshAll()}>
+              Check again
+            </button>
+          </div>
+        </section>
       </main>
     );
   }
@@ -135,6 +160,8 @@ export function MatchCentrePage() {
     <>
       <section className="broadcast-band" aria-label="Live scoreboard">
         <div className="broadcast-inner">
+          <h1 className="sr-only">Live match centre — {match.title}</h1>
+
           <div className="match-meta">
             <span>
               {match.title} · {match.format} · {match.currentInnings === 2 ? "2nd innings" : "1st innings"}
@@ -221,14 +248,17 @@ export function MatchCentrePage() {
               </div>
 
               <div className="over-strip">
-                <span className="over-strip-label">This over</span>
-                <div className="over-balls" aria-label="Deliveries in current over">
+                <span className="over-strip-label" id="this-over-label">
+                  This over
+                </span>
+                <div className="over-balls" role="group" aria-labelledby="this-over-label">
                   {currentOverBalls.map((ball) => {
                     const badge = describeBallBadge(ball);
                     return (
                       <span
                         key={ball.seq}
                         className={badge.className}
+                        role="img"
                         title={badge.ariaLabel}
                         aria-label={badge.ariaLabel}
                       >
@@ -247,13 +277,13 @@ export function MatchCentrePage() {
       </section>
 
       <main id="main" className="page">
-        <div className="split">
+        <div className="split match-grid">
           <div className="stack">
-            <section className="sheet" aria-labelledby="crease-title">
+            <section className="sheet order-crease" aria-labelledby="crease-title">
               <div className="sheet-head">
-                <h1 className="sheet-title" id="crease-title">
+                <h2 className="sheet-title" id="crease-title">
                   At the crease
-                </h1>
+                </h2>
                 <span className="sheet-meta">Legal balls only in overs</span>
               </div>
               <div className="table-wrap">
@@ -271,7 +301,7 @@ export function MatchCentrePage() {
                   <tbody>
                     {match.batters.length === 0 ? (
                       <tr>
-                        <td colSpan={6} style={{ color: "var(--text-3)" }}>
+                        <td colSpan={6} className="empty-cell">
                           Waiting for first delivery.
                         </td>
                       </tr>
@@ -306,7 +336,7 @@ export function MatchCentrePage() {
             </section>
 
             {summaries.length > 0 && (
-              <section className="sheet" aria-labelledby="summary-title">
+              <section className="sheet order-summary" aria-labelledby="summary-title">
                 <div className="sheet-head">
                   <h2 className="sheet-title" id="summary-title">
                     Innings summary
@@ -337,7 +367,7 @@ export function MatchCentrePage() {
               </section>
             )}
 
-            <section className="sheet" aria-labelledby="feed-title">
+            <section className="sheet order-commentary" aria-labelledby="feed-title">
               <div className="sheet-head">
                 <h2 className="sheet-title" id="feed-title">
                   Commentary
@@ -347,7 +377,10 @@ export function MatchCentrePage() {
 
               {balls.length === 0 ? (
                 <div className="sheet-body">
-                  <p className="sheet-meta">No balls bowled yet. Live updates start automatically.</p>
+                  <div className="empty-state compact">
+                    <p className="empty-title">No balls bowled yet</p>
+                    <p className="sheet-meta">Live updates start automatically with the first delivery.</p>
+                  </div>
                 </div>
               ) : (
                 balls.map((ball, idx) => {
@@ -366,7 +399,12 @@ export function MatchCentrePage() {
                       )}
                       <article className="ball-row">
                         <span className="over-ref">{ball.overDisplay}</span>
-                        <span className={badge.className} aria-label={badge.ariaLabel}>
+                        <span
+                          className={badge.className}
+                          role="img"
+                          aria-label={badge.ariaLabel}
+                          title={badge.ariaLabel}
+                        >
                           {badge.label}
                         </span>
                         <div>
@@ -390,16 +428,19 @@ export function MatchCentrePage() {
           </div>
 
           <aside className="stack" aria-label="Match sidebar">
-            <section className="sheet">
+            <section className="sheet order-predict" aria-labelledby="prediction-title">
               <div className="sheet-head">
-                <h2 className="sheet-title">
+                <h2 className="sheet-title" id="prediction-title">
                   {openOver ? `Over ${openOver.over} prediction` : "Predictions"}
                 </h2>
                 {openOver && <span className="chip chip-amber">Locks {openOver.locksOnBall}</span>}
               </div>
               <div className="sheet-body stack">
                 {!openOver ? (
-                  <p className="sheet-meta">No over is open for picks right now.</p>
+                  <div className="empty-state compact">
+                    <p className="empty-title">No over open for picks</p>
+                    <p className="sheet-meta">Picks open between overs. Check back after the next delivery.</p>
+                  </div>
                 ) : existingPick ? (
                   <div className="notice notice-green">
                     Picked <strong>{existingPick.bucket}</strong> for over {openOver.over}.
@@ -433,51 +474,70 @@ export function MatchCentrePage() {
                   </>
                 )}
                 {pickMessage && (
-                  <div className={`notice ${pickMessage.kind === "ok" ? "notice-green" : "notice-red"}`}>
+                  <div
+                    className={`notice ${pickMessage.kind === "ok" ? "notice-green" : "notice-red"}`}
+                    role={pickMessage.kind === "ok" ? "status" : "alert"}
+                  >
                     {pickMessage.text}
                   </div>
                 )}
               </div>
             </section>
 
-            <section className="sheet" aria-labelledby="mini-lb">
+            <section className="sheet order-lb" aria-labelledby="mini-lb">
               <div className="sheet-head">
                 <h2 className="sheet-title" id="mini-lb">
                   Leaderboard
                 </h2>
-                <Link to="/predictions" style={{ fontSize: 12, fontWeight: 600 }}>
+                <Link to="/predictions" className="touch-link" style={{ fontSize: 12, fontWeight: 600 }}>
                   View all
                 </Link>
               </div>
-              <table>
-                <tbody>
-                  {!leaderboard || leaderboard.entries.length === 0 ? (
-                    <tr>
-                      <td style={{ color: "var(--text-3)" }}>No settled picks yet.</td>
-                    </tr>
-                  ) : (
-                    leaderboard.entries.slice(0, 5).map((entry) => (
-                      <tr
-                        key={entry.userId}
-                        className={user && entry.userId === user.id ? "is-you" : undefined}
-                      >
-                        <td style={{ width: 32 }}>{entry.rank}</td>
-                        <td>{user && entry.userId === user.id ? `${entry.name} (you)` : entry.name}</td>
-                        <td className="num">
-                          <strong>{entry.points}</strong>
-                        </td>
+              {!leaderboard || leaderboard.entries.length === 0 ? (
+                <div className="sheet-body">
+                  <div className="empty-state compact">
+                    <p className="empty-title">No settled picks yet</p>
+                    <p className="sheet-meta">Points appear once predictions are settled after an over.</p>
+                  </div>
+                </div>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th scope="col">#</th>
+                        <th scope="col">Player</th>
+                        <th scope="col" className="num">Pts</th>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
+                    </thead>
+                    <tbody>
+                      {leaderboard.entries.slice(0, 5).map((entry) => (
+                        <tr
+                          key={entry.userId}
+                          className={user && entry.userId === user.id ? "is-you" : undefined}
+                        >
+                          <td style={{ width: 44 }}>{entry.rank}</td>
+                          <td>
+                            {entry.name}
+                            {user && entry.userId === user.id && <span className="you-tag"> (you)</span>}
+                          </td>
+                          <td className="num">
+                            <strong>{entry.points}</strong>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </section>
 
-            <section className="sheet" aria-labelledby="quick-ask">
+            <section className="sheet order-ask" aria-labelledby="quick-ask">
               <div className="sheet-head">
                 <h2 className="sheet-title" id="quick-ask">
                   Ask the match
                 </h2>
+                <span className="sheet-meta">Grounded in this match</span>
               </div>
               <div className="sheet-body row">
                 <Link className="btn btn-sm" to="/chat?q=Top%20scorer%3F">

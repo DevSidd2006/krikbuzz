@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { BucketPicker } from "../components/BucketPicker";
+import { PageIntro } from "../components/PageIntro";
 import { api, ApiClientError } from "../lib/api";
 import type { LeaderboardScope, PredictionBucket, PredictionStatus } from "../lib/types";
 import { useAuth } from "../state/AuthContext";
@@ -90,14 +91,37 @@ export function PredictionsPage() {
 
   return (
     <main id="main" className="page">
+      <PageIntro
+        eyebrow="Predictions"
+        title="Call the next over"
+        lede="Pick the runs bracket for the over that is open. Exact picks earn 10 points, adjacent brackets earn 3. Points only, no wagering."
+      >
+        <div className="context-card">
+          <span className="context-label">{match ? "Live match" : "No live match"}</span>
+          {match ? (
+            <>
+              <span className="context-value">
+                {match.score.runs}/{match.score.wickets}
+                <span className="context-sub"> · {match.score.overs} ov</span>
+              </span>
+              <span className="context-sub">
+                {match.title} · Innings {match.currentInnings}
+              </span>
+            </>
+          ) : (
+            <span className="context-sub">Predictions open once a match is live.</span>
+          )}
+        </div>
+      </PageIntro>
+
       <div className="split">
         <div className="stack">
           <section className="sheet" aria-labelledby="active-pred">
             <div className="sheet-head">
               <div>
-                <h1 className="sheet-title" id="active-pred" style={{ fontSize: 15.5 }}>
+                <h2 className="sheet-title" id="active-pred">
                   {openOver ? `Over ${openOver.over} runs` : "Over prediction"}
-                </h1>
+                </h2>
                 <p className="sheet-meta">
                   {openOver
                     ? `Innings ${openOver.innings} · Locks when ball ${openOver.locksOnBall} is bowled`
@@ -107,7 +131,7 @@ export function PredictionsPage() {
               {openOver && <span className="chip chip-amber">Locks {openOver.locksOnBall}</span>}
             </div>
 
-            <div className="sheet-body stack">
+            <div className="sheet-body stack" aria-busy={submitting}>
               {openOver ? (
                 <>
                   <BucketPicker
@@ -118,7 +142,7 @@ export function PredictionsPage() {
                     disabled={!user || Boolean(existingPick) || submitting}
                   />
 
-                  <div className="stack" style={{ gap: 4 }}>
+                  <div className="stack" style={{ gap: 6 }}>
                     <div className="between" style={{ fontSize: 12, color: "var(--text-3)" }}>
                       <span>
                         {openOver.totalPicks} fan pick{openOver.totalPicks === 1 ? "" : "s"}
@@ -134,9 +158,23 @@ export function PredictionsPage() {
                       <span style={{ width: `${openOver.distribution["6-10"]}%`, background: "var(--green)" }} />
                       <span style={{ width: `${openOver.distribution["11+"]}%`, background: "var(--amber)" }} />
                     </div>
+                    <ul className="dist-legend" aria-hidden="true">
+                      <li>
+                        <span className="swatch swatch-blue" />
+                        0–5
+                      </li>
+                      <li>
+                        <span className="swatch swatch-green" />
+                        6–10
+                      </li>
+                      <li>
+                        <span className="swatch swatch-amber" />
+                        11+
+                      </li>
+                    </ul>
                   </div>
 
-                  <div className="between">
+                  <div className="between action-row">
                     <span className="sheet-meta">10 pts exact · 3 pts adjacent</span>
                     {!user ? (
                       <Link className="btn btn-primary btn-sm" to="/account">
@@ -158,7 +196,8 @@ export function PredictionsPage() {
                 </>
               ) : (
                 <div className="notice">
-                  Predictions open before the first legal delivery of an over. Check back after the current innings transition.
+                  Predictions open before the first legal delivery of an over. Check back after the current innings
+                  transition.
                 </div>
               )}
 
@@ -196,13 +235,13 @@ export function PredictionsPage() {
                 <tbody>
                   {!user ? (
                     <tr>
-                      <td colSpan={5} style={{ color: "var(--text-3)" }}>
-                        <Link to="/account">Log in</Link> to save picks and track points.
+                      <td colSpan={5} className="empty-cell">
+                        <Link to="/account" className="touch-link">Log in</Link> to save picks and track points.
                       </td>
                     </tr>
                   ) : !predictions || predictions.myPredictions.length === 0 ? (
                     <tr>
-                      <td colSpan={5} style={{ color: "var(--text-3)" }}>
+                      <td colSpan={5} className="empty-cell">
                         No picks saved yet for this match cycle.
                       </td>
                     </tr>
@@ -243,14 +282,13 @@ export function PredictionsPage() {
             <h2 className="sheet-title" id="lb-title">
               Leaderboard
             </h2>
-            <div className="row" style={{ gap: 6 }}>
+            <div className="filter-bar">
               <label className="sr-only" htmlFor="lbScope">
                 Filter leaderboard
               </label>
               <select
                 id="lbScope"
-                className="input"
-                style={{ width: "auto", padding: "3px 8px", fontSize: 12 }}
+                className="input input-inline"
                 value={leaderboardScope}
                 onChange={(e) => setLeaderboardScope(e.target.value as LeaderboardScope)}
               >
@@ -265,8 +303,7 @@ export function PredictionsPage() {
                   </label>
                   <select
                     id="lbInnings"
-                    className="input"
-                    style={{ width: "auto", padding: "3px 8px", fontSize: 12 }}
+                    className="input input-inline"
                     value={leaderboardInnings}
                     onChange={(e) => setLeaderboardInnings(Number(e.target.value) as 1 | 2)}
                   >
@@ -281,19 +318,34 @@ export function PredictionsPage() {
           {top3.length === 3 && (
             <div className="podium" aria-label="Top three fans">
               <div className="podium-step second">
-                <div className="podium-rank">2</div>
+                <div className="podium-rank">
+                  <span className="sr-only">Rank </span>2
+                </div>
                 <div className="podium-name">{top3[1]!.name}</div>
-                <div className="podium-pts">{top3[1]!.points}</div>
+                <div className="podium-pts">
+                  {top3[1]!.points}
+                  <span className="podium-unit"> pts</span>
+                </div>
               </div>
               <div className="podium-step first">
-                <div className="podium-rank">1</div>
+                <div className="podium-rank">
+                  <span className="sr-only">Rank </span>1
+                </div>
                 <div className="podium-name">{top3[0]!.name}</div>
-                <div className="podium-pts">{top3[0]!.points}</div>
+                <div className="podium-pts">
+                  {top3[0]!.points}
+                  <span className="podium-unit"> pts</span>
+                </div>
               </div>
               <div className="podium-step third">
-                <div className="podium-rank">3</div>
+                <div className="podium-rank">
+                  <span className="sr-only">Rank </span>3
+                </div>
                 <div className="podium-name">{top3[2]!.name}</div>
-                <div className="podium-pts">{top3[2]!.points}</div>
+                <div className="podium-pts">
+                  {top3[2]!.points}
+                  <span className="podium-unit"> pts</span>
+                </div>
               </div>
             </div>
           )}
@@ -315,7 +367,7 @@ export function PredictionsPage() {
               <tbody>
                 {entries.length === 0 ? (
                   <tr>
-                    <td colSpan={4} style={{ color: "var(--text-3)" }}>
+                    <td colSpan={4} className="empty-cell">
                       Standings appear once overs settle.
                     </td>
                   </tr>
@@ -326,7 +378,10 @@ export function PredictionsPage() {
                       className={user && entry.userId === user.id ? "is-you" : undefined}
                     >
                       <td>{entry.rank}</td>
-                      <td>{user && entry.userId === user.id ? `${entry.name} (you)` : entry.name}</td>
+                      <td>
+                        {entry.name}
+                        {user && entry.userId === user.id ? <span className="you-tag"> (you)</span> : null}
+                      </td>
                       <td className="num">{entry.exactCount}</td>
                       <td className="num">
                         <strong>{entry.points}</strong>
