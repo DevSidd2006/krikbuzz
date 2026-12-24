@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Krikbuzz Live — Chat and Ask</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to chat</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">Krikbuzz Live</a>
+      <nav class="nav-links" aria-label="Mockup screens">
+        <a href="index.html">Overview</a>
+        <a href="01-match-centre.html">Match centre</a>
+        <a href="02-predictions-leaderboard.html">Predictions</a>
+        <a href="03-chat-and-ask.html" aria-current="page">Chat &amp; ask</a>
+        <a href="04-auth-and-states.html">Account &amp; states</a>
+      </nav>
+      <div class="topbar-actions">
+        <span class="live-tag">342 online</span>
+        <button class="theme-btn" type="button" id="themeToggle">Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="page">
+    <div class="split-even">
+      <section class="sheet" aria-labelledby="chat-title">
+        <div class="sheet-head">
+          <h1 class="sheet-title" id="chat-title">Fan chat</h1>
+          <span class="sheet-meta">Moderated</span>
+        </div>
+
+        <div aria-live="polite">
+          <div class="chat-line">
+            <div class="between"><span class="chat-who">Rohan K.</span><span class="chat-when">17.1</span></div>
+            <p class="chat-text">That cover drive off the first ball was pure timing.</p>
+          </div>
+          <div class="chat-line">
+            <div class="between"><span class="chat-who">Priya M.</span><span class="chat-when">17.1 wd</span></div>
+            <p class="chat-text">Free run and still five legal balls left in the over.</p>
+          </div>
+          <div class="chat-line is-self">
+            <div class="between"><span class="chat-who">You</span><span class="chat-when">17.2</span></div>
+            <p class="chat-text">Smart single. Keep Sharma on strike for the finish.</p>
+          </div>
+        </div>
+
+        <div class="sheet-body stack" style="border-top:1px solid var(--line);">
+          <div class="notice notice-red" role="alert">
+            <strong>Message not sent.</strong> Flagged for potentially abusive language. Rephrase and try again.
+          </div>
+
+          <div class="stack" style="gap:4px;">
+            <div class="between" style="font-size:11.5px; color:var(--text-3);">
+              <span>Rate limit</span>
+              <span>3 of 5 messages in 10s</span>
+            </div>
+            <div class="meter" role="progressbar" aria-valuenow="3" aria-valuemin="0" aria-valuemax="5" aria-label="Chat rate limit">
+              <span style="width:60%;"></span>
+            </div>
+          </div>
+
+          <form class="row" onsubmit="event.preventDefault();">
+            <label class="sr-only" for="chatInput">Write a message</label>
+            <input class="input" id="chatInput" type="text" placeholder="Message match room..." style="flex:1; min-width:160px;">
+            <button class="btn btn-primary btn-sm" type="submit">Send</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="sheet" aria-labelledby="ask-title">
+        <div class="sheet-head">
+          <h2 class="sheet-title" id="ask-title">Ask the match</h2>
+          <span class="sheet-meta">Grounded in match data</span>
+        </div>
+
+        <div class="sheet-body stack">
+          <div class="row" aria-label="Suggested questions">
+            <button class="btn btn-sm" type="button">Top scorer?</button>
+            <button class="btn btn-sm" type="button">Last wicket?</button>
+            <button class="btn btn-sm" type="button">Extras this over?</button>
+          </div>
+
+          <div class="stack" style="gap:8px; padding-top:4px; border-top:1px solid var(--line);">
+            <div>
+              <div style="font-size:11.5px; color:var(--text-3);">Question</div>
+              <div style="font-weight:600;">Who is the top scorer for Mumbai XI?</div>
+            </div>
+            <div class="notice notice-green">
+              <strong>A. Sharma</strong> leads Mumbai XI with <strong>62* off 37 balls</strong> (6 fours, 3 sixes, SR 167.6).
+              <div style="font-size:11.5px; color:var(--text-3); margin-top:4px;">From recorded deliveries through 17.2.</div>
+            </div>
+
+            <div style="padding-top:6px;">
+              <div style="font-size:11.5px; color:var(--text-3);">Question</div>
+              <div style="font-weight:600;">Will it rain in Mumbai tomorrow?</div>
+            </div>
+            <div class="notice notice-amber">
+              Not available in match data. Ask about recorded scores, batters, overs, extras, or wickets.
+            </div>
+          </div>
+
+          <form class="row" onsubmit="event.preventDefault();">
+            <label class="sr-only" for="askInput">Ask a question</label>
+            <input class="input" id="askInput" type="text" placeholder="Ask about scores, batters, or wickets..." style="flex:1; min-width:160px;">
+            <button class="btn btn-primary btn-sm" type="submit">Ask</button>
+          </form>
+        </div>
+      </section>
+    </div>
+
+    <footer class="footnote">
+      <span>Sample demo messages and answers</span>
+      <span class="mono">POST /chat (422 moderation, 5/10s) · POST /ask</span>
+    </footer>
+  </main>
+
+  <nav class="mobile-nav" aria-label="Primary mobile navigation">
+    <a href="01-match-centre.html">Match</a>
+    <a href="02-predictions-leaderboard.html">Predict</a>
+    <a href="03-chat-and-ask.html" aria-current="page">Chat</a>
+    <a href="04-auth-and-states.html">More</a>
+  </nav>
+
+  <script>
+    const themeBtn = document.getElementById('themeToggle');
+    const saved = localStorage.getItem('kb-theme');
+    if (saved) document.documentElement.dataset.theme = saved;
+    const syncTheme = () => {
+      const dark = document.documentElement.dataset.theme === 'dark';
+      themeBtn.textContent = dark ? 'Light' : 'Dark';
+      themeBtn.setAttribute('aria-pressed', String(dark));
+    };
+    syncTheme();
+    themeBtn.addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem('kb-theme', next);
+      syncTheme();
+    });
+
+    const askInput = document.getElementById('askInput');
+    document.querySelectorAll('[aria-label="Suggested questions"] button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        askInput.value = btn.textContent.trim();
+        askInput.focus();
+      });
+    });
+  </script>
+</body>
+</html>

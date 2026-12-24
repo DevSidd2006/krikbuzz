@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Krikbuzz Live — Predictions</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to predictions</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">Krikbuzz Live</a>
+      <nav class="nav-links" aria-label="Mockup screens">
+        <a href="index.html">Overview</a>
+        <a href="01-match-centre.html">Match centre</a>
+        <a href="02-predictions-leaderboard.html" aria-current="page">Predictions</a>
+        <a href="03-chat-and-ask.html">Chat &amp; ask</a>
+        <a href="04-auth-and-states.html">Account &amp; states</a>
+      </nav>
+      <div class="topbar-actions">
+        <span class="live-tag">Over 18</span>
+        <button class="theme-btn" type="button" id="themeToggle">Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="page">
+    <div class="split">
+      <div class="stack">
+        <section class="sheet" aria-labelledby="active-pred">
+          <div class="sheet-head">
+            <div>
+              <h1 class="sheet-title" id="active-pred" style="font-size:15.5px;">Over 19 runs</h1>
+              <p class="sheet-meta">2nd innings · Locks when ball 18.1 is bowled</p>
+            </div>
+            <span class="chip chip-amber" id="lockPill">0:18 left</span>
+          </div>
+          <div class="sheet-body stack">
+            <div class="bucket-row" role="radiogroup" aria-label="Runs bracket for over 19">
+              <button class="bucket-opt" type="button" role="radio" aria-checked="false" data-bucket="0-5">
+                <span class="bucket-range">0–5</span>
+                <span class="bucket-sub">24%</span>
+              </button>
+              <button class="bucket-opt selected" type="button" role="radio" aria-checked="true" data-bucket="6-10">
+                <span class="bucket-range">6–10</span>
+                <span class="bucket-sub">48%</span>
+              </button>
+              <button class="bucket-opt" type="button" role="radio" aria-checked="false" data-bucket="11+">
+                <span class="bucket-range">11+</span>
+                <span class="bucket-sub">28%</span>
+              </button>
+            </div>
+
+            <div class="stack" style="gap:4px;">
+              <div class="between" style="font-size:12px; color:var(--text-3);">
+                <span>1,248 fan picks</span>
+                <span>Points only</span>
+              </div>
+              <div class="dist-bar" role="img" aria-label="Fan picks: 24% chose 0 to 5, 48% chose 6 to 10, 28% chose 11 plus">
+                <span style="width:24%; background:var(--blue);"></span>
+                <span style="width:48%; background:var(--green);"></span>
+                <span style="width:28%; background:var(--amber);"></span>
+              </div>
+            </div>
+
+            <div class="between">
+              <span class="sheet-meta">10 pts exact · 3 pts adjacent</span>
+              <div class="row">
+                <button class="btn btn-sm" type="button" id="toggleLock">Preview locked</button>
+                <button class="btn btn-primary btn-sm" type="button" id="submitPick">Save pick (6–10)</button>
+              </div>
+            </div>
+
+            <div class="notice notice-green" id="pickConfirm" hidden>
+              Saved <strong id="pickedVal">6–10</strong> for over 19. One pick per over is allowed.
+            </div>
+          </div>
+        </section>
+
+        <section class="sheet" aria-labelledby="history-title">
+          <div class="sheet-head">
+            <h2 class="sheet-title" id="history-title">Recent overs</h2>
+            <span class="sheet-meta">Scored after 6 legal balls</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Over</th>
+                  <th scope="col">Pick</th>
+                  <th scope="col">Actual</th>
+                  <th scope="col">Result</th>
+                  <th scope="col" class="num">Pts</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td>Ov 18</td>
+                  <td>11+</td>
+                  <td>In play (6)</td>
+                  <td><span class="chip chip-amber">Locked</span></td>
+                  <td class="num">—</td>
+                </tr>
+                <tr>
+                  <td>Ov 17</td>
+                  <td>6–10</td>
+                  <td>14 (11+)</td>
+                  <td><span class="chip chip-blue">Adjacent</span></td>
+                  <td class="num">+3</td>
+                </tr>
+                <tr>
+                  <td>Ov 16</td>
+                  <td>6–10</td>
+                  <td>8 (6–10)</td>
+                  <td><span class="chip chip-green">Exact</span></td>
+                  <td class="num">+10</td>
+                </tr>
+                <tr>
+                  <td>Ov 15</td>
+                  <td>0–5</td>
+                  <td>12 (11+)</td>
+                  <td><span class="chip">Miss</span></td>
+                  <td class="num">0</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="table-foot">
+            <span>Open rule: incomplete-over settlement (void vs partial score) is pending confirmation.</span>
+          </div>
+        </section>
+      </div>
+
+      <aside class="sheet" aria-labelledby="lb-title">
+        <div class="sheet-head">
+          <h2 class="sheet-title" id="lb-title">Leaderboard</h2>
+          <label class="sr-only" for="lbScope">Filter leaderboard</label>
+          <select id="lbScope" class="input" style="width:auto; padding:3px 8px; font-size:12px;">
+            <option value="match">This match</option>
+            <option value="innings">2nd innings</option>
+            <option value="all">All matches</option>
+          </select>
+        </div>
+
+        <div class="podium" aria-label="Top three fans">
+          <div class="podium-step second">
+            <div class="podium-rank">2</div>
+            <div class="podium-name">Rohan K.</div>
+            <div class="podium-pts">88</div>
+          </div>
+          <div class="podium-step first">
+            <div class="podium-rank">1</div>
+            <div class="podium-name">Priya M.</div>
+            <div class="podium-pts">94</div>
+          </div>
+          <div class="podium-step third">
+            <div class="podium-rank">3</div>
+            <div class="podium-name">Dev S.</div>
+            <div class="podium-pts">81</div>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">#</th>
+                <th scope="col">Fan</th>
+                <th scope="col" class="num">Exact</th>
+                <th scope="col" class="num">Pts</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr><td>1</td><td>Priya M.</td><td class="num">7</td><td class="num"><strong>94</strong></td></tr>
+              <tr><td>2</td><td>Rohan K.</td><td class="num">6</td><td class="num"><strong>88</strong></td></tr>
+              <tr><td>3</td><td>Dev S.</td><td class="num">6</td><td class="num"><strong>81</strong></td></tr>
+              <tr><td>4</td><td>Ananya R.</td><td class="num">5</td><td class="num"><strong>76</strong></td></tr>
+              <tr><td>5</td><td>Vikram T.</td><td class="num">5</td><td class="num"><strong>73</strong></td></tr>
+              <tr class="is-you"><td>14</td><td>You</td><td class="num">4</td><td class="num">56</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </aside>
+    </div>
+
+    <footer class="footnote">
+      <span>Sample demo standings</span>
+      <span class="mono">POST /api/matches/demo/predictions {innings, over, bucket}</span>
+    </footer>
+  </main>
+
+  <nav class="mobile-nav" aria-label="Primary mobile navigation">
+    <a href="01-match-centre.html">Match</a>
+    <a href="02-predictions-leaderboard.html" aria-current="page">Predict</a>
+    <a href="03-chat-and-ask.html">Chat</a>
+    <a href="04-auth-and-states.html">More</a>
+  </nav>
+
+  <script>
+    const themeBtn = document.getElementById('themeToggle');
+    const saved = localStorage.getItem('kb-theme');
+    if (saved) document.documentElement.dataset.theme = saved;
+    const syncTheme = () => {
+      const dark = document.documentElement.dataset.theme === 'dark';
+      themeBtn.textContent = dark ? 'Light' : 'Dark';
+      themeBtn.setAttribute('aria-pressed', String(dark));
+    };
+    syncTheme();
+    themeBtn.addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem('kb-theme', next);
+      syncTheme();
+    });
+
+    let selectedBucket = '6-10';
+    let locked = false;
+    const submitBtn = document.getElementById('submitPick');
+    const lockPill = document.getElementById('lockPill');
+    const confirmBox = document.getElementById('pickConfirm');
+    const pickedVal = document.getElementById('pickedVal');
+    const toggleLock = document.getElementById('toggleLock');
+
+    document.querySelectorAll('.bucket-opt').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (locked) return;
+        document.querySelectorAll('.bucket-opt').forEach(b => {
+          b.classList.remove('selected');
+          b.setAttribute('aria-checked', 'false');
+        });
+        btn.classList.add('selected');
+        btn.setAttribute('aria-checked', 'true');
+        selectedBucket = btn.dataset.bucket;
+        submitBtn.textContent = 'Save pick (' + selectedBucket + ')';
+      });
+    });
+
+    submitBtn.addEventListener('click', () => {
+      if (locked) return;
+      pickedVal.textContent = selectedBucket;
+      confirmBox.removeAttribute('hidden');
+    });
+
+    toggleLock.addEventListener('click', () => {
+      locked = !locked;
+      document.querySelectorAll('.bucket-opt').forEach(b => b.disabled = locked);
+      submitBtn.disabled = locked;
+      if (locked) {
+        lockPill.className = 'chip chip-red';
+        lockPill.textContent = 'Locked';
+        toggleLock.textContent = 'Preview open';
+      } else {
+        lockPill.className = 'chip chip-amber';
+        lockPill.textContent = '0:18 left';
+        toggleLock.textContent = 'Preview locked';
+      }
+    });
+  </script>
+</body>
+</html>

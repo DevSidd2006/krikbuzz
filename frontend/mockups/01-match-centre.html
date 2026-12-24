@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Krikbuzz Live — Match centre</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to commentary</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">Krikbuzz Live</a>
+      <nav class="nav-links" aria-label="Mockup screens">
+        <a href="index.html">Overview</a>
+        <a href="01-match-centre.html" aria-current="page">Match centre</a>
+        <a href="02-predictions-leaderboard.html">Predictions</a>
+        <a href="03-chat-and-ask.html">Chat &amp; ask</a>
+        <a href="04-auth-and-states.html">Account &amp; states</a>
+      </nav>
+      <div class="topbar-actions">
+        <span class="live-tag" id="wsBadge" aria-live="polite">Live</span>
+        <button class="theme-btn" type="button" id="themeToggle">Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <section class="broadcast-band" aria-label="Live scoreboard">
+    <div class="broadcast-inner">
+      <div class="match-meta">
+        <span>Demo T20, 2nd innings · Target 191</span>
+        <button class="theme-btn" type="button" id="toggleReplay">Preview reconnect</button>
+      </div>
+
+      <div class="score-grid">
+        <div>
+          <div class="team-line">
+            <span class="team-name muted"><span class="team-abbr" aria-hidden="true">BLR</span> Bengaluru XI</span>
+            <span><span class="score-figure muted">190/6</span><span class="overs-figure">20.0 ov</span></span>
+          </div>
+          <div class="team-line">
+            <span class="team-name"><span class="team-abbr batting" aria-hidden="true">MUM</span> Mumbai XI</span>
+            <span><span class="score-figure" aria-live="polite">164/4</span><span class="overs-figure">17.2 ov</span></span>
+          </div>
+          <p class="chase-summary">Mumbai need 27 runs from 16 balls</p>
+          <div class="chase-bar" role="progressbar" aria-valuenow="164" aria-valuemin="0" aria-valuemax="191" aria-label="Target chase progress">
+            <span style="width:85.9%;"></span>
+          </div>
+        </div>
+
+        <div>
+          <div class="plate-stats">
+            <div>
+              <div class="plate-stat-label">CRR</div>
+              <div class="plate-stat-val">9.46</div>
+            </div>
+            <div>
+              <div class="plate-stat-label">RRR</div>
+              <div class="plate-stat-val">10.13</div>
+            </div>
+            <div>
+              <div class="plate-stat-label">Last 12</div>
+              <div class="plate-stat-val">22/1</div>
+            </div>
+          </div>
+
+          <div class="over-strip">
+            <span class="over-strip-label">This over</span>
+            <div class="over-balls" aria-label="Deliveries in the 18th over">
+              <span class="ball ball-four" title="Four">4</span>
+              <span class="ball ball-extra" title="Wide">WD</span>
+              <span class="ball ball-run" title="Single">1</span>
+              <span class="ball-slot" aria-hidden="true"></span>
+              <span class="ball-slot" aria-hidden="true"></span>
+              <span class="ball-slot" aria-hidden="true"></span>
+              <span class="ball-slot" aria-hidden="true"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <main id="main" class="page">
+    <div class="notice notice-amber" id="replayBanner" hidden style="margin-bottom:14px;">
+      <strong>Reconnecting.</strong> Catching up 4 missed deliveries in order before live updates resume.
+    </div>
+
+    <div class="split">
+      <div class="stack">
+        <section class="sheet" aria-labelledby="crease-title">
+          <div class="sheet-head">
+            <h2 class="sheet-title" id="crease-title">At the crease</h2>
+            <span class="sheet-meta">Partnership 38 (21)</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">Batter</th>
+                  <th scope="col" class="num">R</th>
+                  <th scope="col" class="num">B</th>
+                  <th scope="col" class="num">4s</th>
+                  <th scope="col" class="num">6s</th>
+                  <th scope="col" class="num">SR</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>A. Sharma*</strong></td>
+                  <td class="num"><strong>62</strong></td>
+                  <td class="num">37</td>
+                  <td class="num">6</td>
+                  <td class="num">3</td>
+                  <td class="num">167.6</td>
+                </tr>
+                <tr>
+                  <td>R. Nair</td>
+                  <td class="num">19</td>
+                  <td class="num">14</td>
+                  <td class="num">2</td>
+                  <td class="num">0</td>
+                  <td class="num">135.7</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="table-foot">
+            <span>Bowling: <strong style="color:var(--text);">K. Patel</strong></span>
+            <span style="font-variant-numeric:tabular-nums;">3.2–0–31–2 · Econ 9.30</span>
+          </div>
+        </section>
+
+        <section class="sheet" aria-labelledby="feed-title">
+          <div class="sheet-head">
+            <h2 class="sheet-title" id="feed-title">Commentary</h2>
+            <span class="sheet-meta">Latest ball first</span>
+          </div>
+
+          <article class="ball-row">
+            <span class="over-ref">17.2</span>
+            <span class="ball ball-run" aria-label="1 run">1</span>
+            <div>
+              <p class="ball-copy"><strong>Patel to Nair, 1 run.</strong> Worked to long-on; strike back to Sharma.</p>
+              <p class="ball-note">27 needed off 16 balls.</p>
+            </div>
+          </article>
+
+          <article class="ball-row">
+            <span class="over-ref">17.1</span>
+            <span class="ball ball-extra" aria-label="Wide ball">WD</span>
+            <div>
+              <p class="ball-copy"><strong>Patel to Nair, wide.</strong> Down leg side. One extra run, ball rebowled.</p>
+            </div>
+          </article>
+
+          <article class="ball-row">
+            <span class="over-ref">17.1</span>
+            <span class="ball ball-four" aria-label="Four runs">4</span>
+            <div>
+              <p class="ball-copy"><strong>Patel to Nair, FOUR.</strong> Driven cleanly through extra cover.</p>
+            </div>
+          </article>
+
+          <div class="over-divider">
+            <span>End of over 17</span>
+            <span style="font-variant-numeric:tabular-nums;">14 runs, 1 wkt · 158/4</span>
+          </div>
+
+          <article class="ball-row">
+            <span class="over-ref">16.6</span>
+            <span class="ball ball-wicket" aria-label="Wicket">W</span>
+            <div>
+              <p class="ball-copy"><strong>Rao to Verma, OUT.</strong> Caught at deep mid-wicket going for another big hit.</p>
+              <p class="ball-note">First wicket for Rao this spell.</p>
+            </div>
+          </article>
+
+          <article class="ball-row">
+            <span class="over-ref">16.5</span>
+            <span class="ball ball-six" aria-label="Six runs">6</span>
+            <div>
+              <p class="ball-copy"><strong>Rao to Verma, SIX.</strong> Pulled over square leg into the second tier.</p>
+            </div>
+          </article>
+        </section>
+      </div>
+
+      <aside class="stack" aria-label="Match sidebar">
+        <section class="sheet">
+          <div class="sheet-head">
+            <h2 class="sheet-title">Over 19 prediction</h2>
+            <span class="chip chip-amber">0:18 left</span>
+          </div>
+          <div class="sheet-body stack">
+            <div class="bucket-row" role="radiogroup" aria-label="Over 19 runs bracket">
+              <button class="bucket-opt" type="button" role="radio" aria-checked="false" data-bucket="0-5">
+                <span class="bucket-range">0–5</span>
+                <span class="bucket-sub">24%</span>
+              </button>
+              <button class="bucket-opt selected" type="button" role="radio" aria-checked="true" data-bucket="6-10">
+                <span class="bucket-range">6–10</span>
+                <span class="bucket-sub">48%</span>
+              </button>
+              <button class="bucket-opt" type="button" role="radio" aria-checked="false" data-bucket="11+">
+                <span class="bucket-range">11+</span>
+                <span class="bucket-sub">28%</span>
+              </button>
+            </div>
+            <div class="between">
+              <span class="sheet-meta">10 pts exact, 3 adjacent</span>
+              <a class="btn btn-primary btn-sm" href="02-predictions-leaderboard.html">Save pick</a>
+            </div>
+          </div>
+        </section>
+
+        <section class="sheet" aria-labelledby="mini-lb">
+          <div class="sheet-head">
+            <h2 class="sheet-title" id="mini-lb">Leaderboard</h2>
+            <a href="02-predictions-leaderboard.html" style="font-size:12px; font-weight:600;">View all</a>
+          </div>
+          <table>
+            <tbody>
+              <tr><td style="width:32px;">1</td><td>Priya M.</td><td class="num"><strong>94</strong></td></tr>
+              <tr><td>2</td><td>Rohan K.</td><td class="num"><strong>88</strong></td></tr>
+              <tr><td>3</td><td>Dev S.</td><td class="num"><strong>81</strong></td></tr>
+              <tr class="is-you"><td>14</td><td>You</td><td class="num">56</td></tr>
+            </tbody>
+          </table>
+        </section>
+
+        <section class="sheet" aria-labelledby="quick-ask">
+          <div class="sheet-head">
+            <h2 class="sheet-title" id="quick-ask">Ask the match</h2>
+          </div>
+          <div class="sheet-body stack">
+            <div class="row">
+              <a class="btn btn-sm" href="03-chat-and-ask.html">Top scorer?</a>
+              <a class="btn btn-sm" href="03-chat-and-ask.html">Last wicket?</a>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+
+    <footer class="footnote">
+      <span>Sample demo match data</span>
+      <span class="mono">/ws?matchId=demo&amp;since=138 · seq 142</span>
+    </footer>
+  </main>
+
+  <nav class="mobile-nav" aria-label="Primary mobile navigation">
+    <a href="01-match-centre.html" aria-current="page">Match</a>
+    <a href="02-predictions-leaderboard.html">Predict</a>
+    <a href="03-chat-and-ask.html">Chat</a>
+    <a href="04-auth-and-states.html">More</a>
+  </nav>
+
+  <script>
+    const themeBtn = document.getElementById('themeToggle');
+    const saved = localStorage.getItem('kb-theme');
+    if (saved) document.documentElement.dataset.theme = saved;
+    const syncTheme = () => {
+      const dark = document.documentElement.dataset.theme === 'dark';
+      themeBtn.textContent = dark ? 'Light' : 'Dark';
+      themeBtn.setAttribute('aria-pressed', String(dark));
+    };
+    syncTheme();
+    themeBtn.addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem('kb-theme', next);
+      syncTheme();
+    });
+
+    const replayBtn = document.getElementById('toggleReplay');
+    const replayBanner = document.getElementById('replayBanner');
+    const wsBadge = document.getElementById('wsBadge');
+    replayBtn.addEventListener('click', () => {
+      const show = replayBanner.hasAttribute('hidden');
+      if (show) {
+        replayBanner.removeAttribute('hidden');
+        wsBadge.className = 'live-tag is-replaying';
+        wsBadge.textContent = 'Syncing';
+        replayBtn.textContent = 'Back to live';
+      } else {
+        replayBanner.setAttribute('hidden', '');
+        wsBadge.className = 'live-tag';
+        wsBadge.textContent = 'Live';
+        replayBtn.textContent = 'Preview reconnect';
+      }
+    });
+
+    document.querySelectorAll('.bucket-opt').forEach(b => {
+      b.addEventListener('click', () => {
+        document.querySelectorAll('.bucket-opt').forEach(x => {
+          x.classList.remove('selected');
+          x.setAttribute('aria-checked', 'false');
+        });
+        b.classList.add('selected');
+        b.setAttribute('aria-checked', 'true');
+      });
+    });
+  </script>
+</body>
+</html>

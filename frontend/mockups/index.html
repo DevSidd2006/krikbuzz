@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Krikbuzz Live — Mockups</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to screens</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">Krikbuzz Live</a>
+      <nav class="nav-links" aria-label="Mockup screens">
+        <a href="index.html" aria-current="page">Overview</a>
+        <a href="01-match-centre.html">Match centre</a>
+        <a href="02-predictions-leaderboard.html">Predictions</a>
+        <a href="03-chat-and-ask.html">Chat &amp; ask</a>
+        <a href="04-auth-and-states.html">Account &amp; states</a>
+      </nav>
+      <div class="topbar-actions">
+        <button class="theme-btn" type="button" id="themeToggle">Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="page stack">
+    <section class="sheet" aria-labelledby="dir-title">
+      <div class="sheet-head">
+        <div>
+          <h1 class="sheet-title" id="dir-title" style="font-size:16px;">Krikbuzz Live mockups</h1>
+          <p class="sheet-meta">Static HTML prototypes using sample demo match data</p>
+        </div>
+        <a class="btn btn-primary btn-sm" href="01-match-centre.html">Open match centre</a>
+      </div>
+      <div>
+        <a class="dir-row" href="01-match-centre.html">
+          <div>
+            <h3>01. Match centre</h3>
+            <p>Live scoreboard, legal-only overs, current batters and bowler, ball-by-ball commentary, reconnect banner.</p>
+          </div>
+          <span class="chip">M2, M3, M6a</span>
+        </a>
+        <a class="dir-row" href="02-predictions-leaderboard.html">
+          <div>
+            <h3>02. Predictions and leaderboard</h3>
+            <p>Over runs bucket picker (0–5, 6–10, 11+), lock state, recent overs table, scope filter, podium leaderboard.</p>
+          </div>
+          <span class="chip">M4</span>
+        </a>
+        <a class="dir-row" href="03-chat-and-ask.html">
+          <div>
+            <h3>03. Fan chat and Ask the match</h3>
+            <p>Realtime chat, moderation block notice, rate-limit bar, grounded Q&amp;A, and missing-data refusal state.</p>
+          </div>
+          <span class="chip">M5, M6b</span>
+        </a>
+        <a class="dir-row" href="04-auth-and-states.html">
+          <div>
+            <h3>04. Account, simulator, and system states</h3>
+            <p>Login and signup, admin simulator controls, loading, empty, reconnecting, and retry error states.</p>
+          </div>
+          <span class="chip">M1, M7</span>
+        </a>
+      </div>
+    </section>
+
+    <section class="sheet" aria-labelledby="ref-title">
+      <div class="sheet-head">
+        <h2 class="sheet-title" id="ref-title">Outcome markers</h2>
+        <span class="sheet-meta">Used across scoreboard and commentary</span>
+      </div>
+      <div class="sheet-body row">
+        <span class="ball ball-dot">0</span>
+        <span class="ball ball-run">1</span>
+        <span class="ball ball-four">4</span>
+        <span class="ball ball-six">6</span>
+        <span class="ball ball-wicket">W</span>
+        <span class="ball ball-extra">WD</span>
+        <span class="ball ball-extra">NB</span>
+        <span class="ball ball-extra">LB1</span>
+      </div>
+    </section>
+
+    <footer class="footnote">
+      <span>References: <a href="21st-references.md">21st-references.md</a></span>
+      <span>Light and dark modes persist locally</span>
+    </footer>
+  </main>
+
+  <nav class="mobile-nav" aria-label="Primary mobile navigation">
+    <a href="01-match-centre.html">Match</a>
+    <a href="02-predictions-leaderboard.html">Predict</a>
+    <a href="03-chat-and-ask.html">Chat</a>
+    <a href="04-auth-and-states.html">More</a>
+  </nav>
+
+  <script>
+    const btn = document.getElementById('themeToggle');
+    const saved = localStorage.getItem('kb-theme');
+    if (saved) document.documentElement.dataset.theme = saved;
+    const sync = () => {
+      const dark = document.documentElement.dataset.theme === 'dark';
+      btn.textContent = dark ? 'Light' : 'Dark';
+      btn.setAttribute('aria-pressed', String(dark));
+    };
+    sync();
+    btn.addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem('kb-theme', next);
+      sync();
+    });
+  </script>
+</body>
+</html>

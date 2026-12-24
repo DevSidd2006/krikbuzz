@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Krikbuzz Live — Account and states</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to account</a>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="index.html">Krikbuzz Live</a>
+      <nav class="nav-links" aria-label="Mockup screens">
+        <a href="index.html">Overview</a>
+        <a href="01-match-centre.html">Match centre</a>
+        <a href="02-predictions-leaderboard.html">Predictions</a>
+        <a href="03-chat-and-ask.html">Chat &amp; ask</a>
+        <a href="04-auth-and-states.html" aria-current="page">Account &amp; states</a>
+      </nav>
+      <div class="topbar-actions">
+        <button class="theme-btn" type="button" id="themeToggle">Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="page stack">
+    <div class="split-even">
+      <section class="sheet" aria-labelledby="auth-title">
+        <div class="sheet-head">
+          <h1 class="sheet-title" id="auth-title">Account</h1>
+          <span class="sheet-meta">Save picks and chat</span>
+        </div>
+        <div class="sheet-body stack">
+          <div class="tab-strip" role="tablist" aria-label="Authentication mode">
+            <button class="tab-btn" type="button" role="tab" aria-selected="true" id="tabLogin">Log in</button>
+            <button class="tab-btn" type="button" role="tab" aria-selected="false" id="tabSignup">Sign up</button>
+          </div>
+
+          <form class="stack" onsubmit="event.preventDefault();">
+            <div class="field" id="nameField" hidden>
+              <label for="fullName">Display name</label>
+              <input class="input" id="fullName" type="text" placeholder="Shown in chat and leaderboard">
+            </div>
+            <div class="field">
+              <label for="email">Email</label>
+              <input class="input" id="email" type="email" placeholder="fan@example.com">
+            </div>
+            <div class="field">
+              <label for="password">Password</label>
+              <input class="input" id="password" type="password" placeholder="At least 8 characters">
+            </div>
+            <button class="btn btn-primary" type="submit" id="authSubmit">Log in</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="sheet" aria-labelledby="admin-title">
+        <div class="sheet-head">
+          <h2 class="sheet-title" id="admin-title">Ball simulator</h2>
+          <span class="chip chip-amber">Admin only</span>
+        </div>
+        <table>
+          <tbody>
+            <tr><td>Status</td><td class="num"><strong style="color:var(--green);">Running</strong></td></tr>
+            <tr><td>Interval</td><td class="num">3.0s</td></tr>
+            <tr><td>Deliveries</td><td class="num">142</td></tr>
+          </tbody>
+        </table>
+        <div class="sheet-body row" style="border-top:1px solid var(--line);">
+          <button class="btn btn-primary btn-sm" type="button">Next ball</button>
+          <button class="btn btn-sm" type="button">Wide</button>
+          <button class="btn btn-danger btn-sm" type="button">Wicket</button>
+        </div>
+      </section>
+    </div>
+
+    <section class="sheet" aria-labelledby="states-title">
+      <div class="sheet-head">
+        <h2 class="sheet-title" id="states-title">System states</h2>
+        <span class="sheet-meta">Loading, empty, reconnecting, error</span>
+      </div>
+      <div class="sheet-body split-even">
+        <div class="stack" style="gap:8px;" aria-label="Loading state">
+          <strong style="font-size:12.5px;">Loading</strong>
+          <div class="skel" style="width:45%; height:14px;"></div>
+          <div class="skel" style="width:100%;"></div>
+          <div class="skel" style="width:76%;"></div>
+          <div class="skel" style="width:90%; height:22px;"></div>
+        </div>
+        <div class="stack" style="gap:10px;">
+          <div class="notice">
+            <strong>No balls bowled yet.</strong> Updates start automatically when the match begins.
+          </div>
+          <div class="notice notice-amber">
+            <strong>Reconnecting.</strong> Catching up missed deliveries in order.
+          </div>
+          <div class="notice notice-red">
+            <strong>Scorecard refresh failed.</strong> Showing last saved score from 17.2 overs.
+            <div style="margin-top:6px;"><button class="btn btn-sm" type="button">Try again</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footnote">
+      <span>Static UI mockup</span>
+      <span class="mono">/api/auth/* · POST /api/matches/demo/simulate (admin)</span>
+    </footer>
+  </main>
+
+  <nav class="mobile-nav" aria-label="Primary mobile navigation">
+    <a href="01-match-centre.html">Match</a>
+    <a href="02-predictions-leaderboard.html">Predict</a>
+    <a href="03-chat-and-ask.html">Chat</a>
+    <a href="04-auth-and-states.html" aria-current="page">More</a>
+  </nav>
+
+  <script>
+    const themeBtn = document.getElementById('themeToggle');
+    const saved = localStorage.getItem('kb-theme');
+    if (saved) document.documentElement.dataset.theme = saved;
+    const syncTheme = () => {
+      const dark = document.documentElement.dataset.theme === 'dark';
+      themeBtn.textContent = dark ? 'Light' : 'Dark';
+      themeBtn.setAttribute('aria-pressed', String(dark));
+    };
+    syncTheme();
+    themeBtn.addEventListener('click', () => {
+      const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      document.documentElement.dataset.theme = next;
+      localStorage.setItem('kb-theme', next);
+      syncTheme();
+    });
+
+    const tabLogin = document.getElementById('tabLogin');
+    const tabSignup = document.getElementById('tabSignup');
+    const nameField = document.getElementById('nameField');
+    const authSubmit = document.getElementById('authSubmit');
+    tabLogin.addEventListener('click', () => {
+      tabLogin.setAttribute('aria-selected', 'true');
+      tabSignup.setAttribute('aria-selected', 'false');
+      nameField.setAttribute('hidden', '');
+      authSubmit.textContent = 'Log in';
+    });
+    tabSignup.addEventListener('click', () => {
+      tabSignup.setAttribute('aria-selected', 'true');
+      tabLogin.setAttribute('aria-selected', 'false');
+      nameField.removeAttribute('hidden');
+      authSubmit.textContent = 'Create account';
+    });
+  </script>
+</body>
+</html>

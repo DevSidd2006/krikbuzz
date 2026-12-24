@@ -1,0 +1,1648 @@
+{
+  "info": {
+    "name": "Krikbuzz Live API",
+    "description": "End-to-end Postman contract, security, prediction, chat, AI Ask, and push subscription test suite for Krikbuzz Live.",
+    "schema": "https://schema.postman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:4000"
+    },
+    {
+      "key": "matchId",
+      "value": "demo"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 Health & Match Discovery",
+      "description": "Service liveness, match listing, match detail scorecard, and 404 guards.",
+      "item": [
+        {
+          "name": "GET /api/health",
+          "description": "Verify API and storage health check.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns { status: ok }', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body).to.eql({ status: 'ok' });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/matches",
+          "description": "List matches and confirm seeded demo match is present.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/matches"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Demo match exists with scorecard summary', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.matches).to.be.an('array').that.is.not.empty;",
+                  "  const demo = body.matches.find((m) => m.id === 'demo');",
+                  "  pm.expect(demo, 'demo match').to.be.an('object');",
+                  "  pm.expect(demo.battingTeam).to.have.all.keys('code', 'name', 'runs', 'wickets', 'overs', 'runRate');",
+                  "  pm.expect(demo.bowlingTeam).to.have.all.keys('code', 'name', 'runs', 'wickets', 'overs', 'runRate');",
+                  "  pm.collectionVariables.set('matchId', demo.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/matches/:id (Live Match Detail)",
+          "description": "Fetch full live match detail including active batters, bowler, open prediction over, and recent balls.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Match detail includes required sections', () => {",
+                  "  const { match } = pm.response.json();",
+                  "  pm.expect(match.id).to.eql('demo');",
+                  "  pm.expect(match.score).to.be.an('object');",
+                  "  pm.expect(match.innings1Score).to.be.an('object');",
+                  "  pm.expect(match.batters).to.be.an('array');",
+                  "  pm.expect(match.bowler).to.be.an('object');",
+                  "  pm.expect(match.recentBalls).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/matches/:id (404 Not Found)",
+          "description": "Verify missing match returns standard 404 NOT_FOUND error envelope.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/matches/nonexistent-match-999"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404 Not Found', () => pm.response.to.have.status(404));",
+                  "pm.test('Returns NOT_FOUND error envelope', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/unknown-route (404 Route Guard)",
+          "description": "Verify unknown API path returns standard 404 NOT_FOUND error envelope.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/unknown-route"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 404 Not Found', () => pm.response.to.have.status(404));",
+                  "pm.test('Returns NOT_FOUND error envelope', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.error.code).to.eql('NOT_FOUND');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "02 Auth & RBAC",
+      "description": "Signup, server-enforced fan role, duplicate conflict, validation, login, and /auth/me.",
+      "item": [
+        {
+          "name": "POST /api/auth/signup (Fan 1 - server enforces role)",
+          "description": "Register Fan 1 while attempting to pass role=admin; verify server forces role=fan.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/signup",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"fan1_{{runId}}@example.com\",\n  \"password\": \"password123\",\n  \"name\": \"Priya M.\",\n  \"role\": \"admin\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const runId = `${Date.now()}_${Math.floor(Math.random() * 10000)}`;",
+                  "pm.collectionVariables.set('runId', runId);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Server enforces fan role and issues JWT', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.user.role).to.eql('fan');",
+                  "  pm.expect(body.user.name).to.eql('Priya M.');",
+                  "  pm.environment.set('fanToken', body.token);",
+                  "  pm.collectionVariables.set('fanToken', body.token);",
+                  "  pm.collectionVariables.set('fanUserId', body.user.id);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/auth/signup (Duplicate Email -> 409)",
+          "description": "Verify duplicate email signup is rejected with 409 CONFLICT.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/signup",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"fan1_{{runId}}@example.com\",\n  \"password\": \"password123\",\n  \"name\": \"Duplicate User\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('Error code is CONFLICT', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('CONFLICT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/auth/signup (Invalid Payload -> 400)",
+          "description": "Verify schema validation rejects malformed email and short password.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/signup",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"not-an-email\",\n  \"password\": \"123\",\n  \"name\": \"\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Error code is VALIDATION_ERROR', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/auth/me (Authenticated Fan)",
+          "description": "Verify bearer token resolves authenticated fan profile.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{fanToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns matching fan profile', () => {",
+                  "  const { user } = pm.response.json();",
+                  "  pm.expect(user.id).to.eql(pm.collectionVariables.get('fanUserId'));",
+                  "  pm.expect(user.role).to.eql('fan');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/auth/me (Missing Token -> 401)",
+          "description": "Verify unauthenticated /auth/me fails with 401 UNAUTHORIZED.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/me"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is UNAUTHORIZED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/auth/login (Fan 1)",
+          "description": "Authenticate registered fan with email and password.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"fan1_{{runId}}@example.com\",\n  \"password\": \"password123\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns fresh fan JWT', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.token).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.user.role).to.eql('fan');",
+                  "  pm.environment.set('fanToken', body.token);",
+                  "  pm.collectionVariables.set('fanToken', body.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/auth/login (Wrong Password -> 401)",
+          "description": "Verify invalid credentials fail with 401 UNAUTHORIZED.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"fan1_{{runId}}@example.com\",\n  \"password\": \"wrong-password\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is UNAUTHORIZED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/auth/login (Admin)",
+          "description": "Authenticate seeded admin account for simulate endpoint testing.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Admin role granted', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.user.role).to.eql('admin');",
+                  "  pm.environment.set('adminToken', body.token);",
+                  "  pm.collectionVariables.set('adminToken', body.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/auth/signup (Fan 2 for Leaderboard)",
+          "description": "Register second fan account to test multi-user prediction leaderboard ranking.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/auth/signup",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"fan2_{{runId}}@example.com\",\n  \"password\": \"password123\",\n  \"name\": \"Rohan K.\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Fan 2 created with fan role', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.user.role).to.eql('fan');",
+                  "  pm.environment.set('fan2Token', body.token);",
+                  "  pm.collectionVariables.set('fan2Token', body.token);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "03 Admin Simulate & RBAC Guards",
+      "description": "Verify /simulate authorization guards and admin cycle reset delivery.",
+      "item": [
+        {
+          "name": "POST /api/matches/:id/simulate (No Auth -> 401)",
+          "description": "Verify unauthenticated simulate request fails with 401.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/simulate",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is UNAUTHORIZED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/simulate (Fan Token -> 403)",
+          "description": "Verify fan token cannot access admin-only simulate endpoint.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{fanToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/simulate",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 403 Forbidden', () => pm.response.to.have.status(403));",
+                  "pm.test('Error code is FORBIDDEN', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('FORBIDDEN');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/simulate (Admin Reset Cycle)",
+          "description": "Start a deterministic fresh cycle on demo match while keeping seq strictly increasing.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/simulate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reset\": true,\n  \"runsBatter\": 1,\n  \"extrasType\": \"none\",\n  \"isWicket\": false\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Persisted first ball of cycle with monotonic seq', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.ball.seq).to.be.a('number').above(0);",
+                  "  pm.expect(body.ball.over).to.eql(1);",
+                  "  pm.expect(body.ball.ballInOver).to.eql(1);",
+                  "  pm.expect(body.ball.runsTotal).to.eql(1);",
+                  "  pm.collectionVariables.set('baselineSeq', String(body.ball.seq));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/simulate (Wide Delivery - Illegal Ball)",
+          "description": "Verify wide delivery increments runs without advancing legal ballInOver.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/simulate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"runsBatter\": 0,\n  \"extrasType\": \"wide\",\n  \"runsExtras\": 1,\n  \"isWicket\": false\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Wide does not advance ballInOver and sets isLegal=false', () => {",
+                  "  const { ball } = pm.response.json();",
+                  "  pm.expect(ball.isLegal).to.eql(false);",
+                  "  pm.expect(ball.extrasType).to.eql('wide');",
+                  "  pm.expect(ball.ballInOver).to.eql(1);",
+                  "  pm.expect(ball.runsTotal).to.eql(1);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "04 Balls Feed & Replay",
+      "description": "Verify ordered ball feed, since=<seq> catch-up filtering, and query validation.",
+      "item": [
+        {
+          "name": "GET /api/matches/:id/balls?since=0",
+          "description": "Fetch balls since seq 0 and verify monotonic sequence ordering.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/balls?since=0"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Balls array is non-empty and strictly ordered by seq', () => {",
+                  "  const { balls } = pm.response.json();",
+                  "  pm.expect(balls).to.be.an('array').that.is.not.empty;",
+                  "  for (let i = 1; i < balls.length; i++) {",
+                  "    pm.expect(balls[i].seq).to.be.above(balls[i - 1].seq);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/matches/:id/balls?since={{baselineSeq}} (Catch-up)",
+          "description": "Verify since filter excludes already-seen sequences.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/balls?since={{baselineSeq}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('All returned balls have seq > baselineSeq', () => {",
+                  "  const baseline = Number(pm.collectionVariables.get('baselineSeq'));",
+                  "  const { balls } = pm.response.json();",
+                  "  pm.expect(balls).to.be.an('array');",
+                  "  for (const b of balls) {",
+                  "    pm.expect(b.seq).to.be.above(baseline);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/matches/:id/balls?since=-1 (Invalid Query -> 400)",
+          "description": "Verify negative since query parameter returns 400 VALIDATION_ERROR.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/balls?since=-1"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Error code is VALIDATION_ERROR', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "05 Predictions & Leaderboard",
+      "description": "Verify over prediction submission, duplicate guard, over locking, settlement scoring, and leaderboard.",
+      "item": [
+        {
+          "name": "GET /api/matches/:id/predictions (Open Over)",
+          "description": "Fetch currently open prediction over and store target innings/over.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{fanToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/predictions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Open prediction over is available', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.openOver).to.be.an('object');",
+                  "  pm.expect(body.openOver.over).to.be.a('number').within(1, 20);",
+                  "  pm.collectionVariables.set('predInnings', String(body.openOver.innings));",
+                  "  pm.collectionVariables.set('predOver', String(body.openOver.over));",
+                  "  pm.collectionVariables.set('advanceSteps', '0');",
+                  "  pm.collectionVariables.set('settleSteps', '0');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/predictions (No Auth -> 401)",
+          "description": "Verify unauthenticated prediction fails with 401.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/predictions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"innings\": {{predInnings}},\n  \"over\": {{predOver}},\n  \"bucket\": \"6-10\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401 Unauthorized', () => pm.response.to.have.status(401));",
+                  "pm.test('Error code is UNAUTHORIZED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('UNAUTHORIZED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/predictions (Invalid Bucket -> 400)",
+          "description": "Verify invalid bucket fails with 400 VALIDATION_ERROR.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{fanToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/predictions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"innings\": {{predInnings}},\n  \"over\": {{predOver}},\n  \"bucket\": \"99+\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Error code is VALIDATION_ERROR', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/predictions (Fan 1 Picks 6-10)",
+          "description": "Submit Fan 1 exact-match prediction (6-10) for open over.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{fanToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/predictions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"innings\": {{predInnings}},\n  \"over\": {{predOver}},\n  \"bucket\": \"6-10\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Prediction saved as open', () => {",
+                  "  const { prediction } = pm.response.json();",
+                  "  pm.expect(prediction.status).to.eql('open');",
+                  "  pm.expect(prediction.bucket).to.eql('6-10');",
+                  "  pm.expect(prediction.over).to.eql(Number(pm.collectionVariables.get('predOver')));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/predictions (Fan 1 Duplicate -> 409)",
+          "description": "Verify same fan cannot submit two predictions for the same over.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{fanToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/predictions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"innings\": {{predInnings}},\n  \"over\": {{predOver}},\n  \"bucket\": \"11+\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('Error code is CONFLICT', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('CONFLICT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/predictions (Fan 2 Picks 11+)",
+          "description": "Submit Fan 2 adjacent-bucket prediction (11+) for open over.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{fan2Token}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/predictions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"innings\": {{predInnings}},\n  \"over\": {{predOver}},\n  \"bucket\": \"11+\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Fan 2 prediction saved as open', () => {",
+                  "  const { prediction } = pm.response.json();",
+                  "  pm.expect(prediction.status).to.eql('open');",
+                  "  pm.expect(prediction.bucket).to.eql('11+');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/simulate (Advance to Lock Target Over)",
+          "description": "Bowl 1-run legal deliveries until the first ball of predOver locks predictions.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/simulate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"runsBatter\": 1,\n  \"extrasType\": \"none\",\n  \"isWicket\": false\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Advances to first ball of target over', () => {",
+                  "  const { ball } = pm.response.json();",
+                  "  const targetOver = Number(pm.collectionVariables.get('predOver'));",
+                  "  const steps = Number(pm.collectionVariables.get('advanceSteps') || '0') + 1;",
+                  "  pm.collectionVariables.set('advanceSteps', String(steps));",
+                  "  if (ball.over < targetOver && steps < 8) {",
+                  "    postman.setNextRequest('POST /api/matches/:id/simulate (Advance to Lock Target Over)');",
+                  "  } else {",
+                  "    pm.expect(ball.over).to.eql(targetOver);",
+                  "    pm.expect(ball.ballInOver).to.eql(1);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/predictions (Late Pick After Lock -> 409)",
+          "description": "Verify predictions for an over already in play are rejected with 409 CONFLICT.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/predictions",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"innings\": {{predInnings}},\n  \"over\": {{predOver}},\n  \"bucket\": \"0-5\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 409 Conflict', () => pm.response.to.have.status(409));",
+                  "pm.test('Error code is CONFLICT', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('CONFLICT');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/simulate (Complete Target Over)",
+          "description": "Bowl remaining legal 1-run deliveries of predOver (6 total runs -> bucket 6-10) to settle predictions.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{adminToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/simulate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"runsBatter\": 1,\n  \"extrasType\": \"none\",\n  \"isWicket\": false\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Completes target over for settlement', () => {",
+                  "  const { ball } = pm.response.json();",
+                  "  const targetOver = Number(pm.collectionVariables.get('predOver'));",
+                  "  const steps = Number(pm.collectionVariables.get('settleSteps') || '0') + 1;",
+                  "  pm.collectionVariables.set('settleSteps', String(steps));",
+                  "  if (ball.over === targetOver && ball.ballInOver < 6 && steps < 8) {",
+                  "    postman.setNextRequest('POST /api/matches/:id/simulate (Complete Target Over)');",
+                  "  } else {",
+                  "    pm.expect(ball.over).to.eql(targetOver);",
+                  "    pm.expect(ball.ballInOver).to.eql(6);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/matches/:id/predictions (Verify Settled Points)",
+          "description": "Confirm Fan 1 prediction settled at 10 points for exact 6-10 match.",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{fanToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/predictions"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Fan 1 prediction settled with 10 points', () => {",
+                  "  const body = pm.response.json();",
+                  "  const targetInnings = Number(pm.collectionVariables.get('predInnings'));",
+                  "  const targetOver = Number(pm.collectionVariables.get('predOver'));",
+                  "  const mine = body.myPredictions.find((p) => p.innings === targetInnings && p.over === targetOver);",
+                  "  pm.expect(mine, 'settled prediction').to.be.an('object');",
+                  "  pm.expect(mine.status).to.eql('settled');",
+                  "  pm.expect(mine.actualRuns).to.eql(6);",
+                  "  pm.expect(mine.actualBucket).to.eql('6-10');",
+                  "  pm.expect(mine.points).to.eql(10);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/matches/:id/leaderboard?scope=match",
+          "description": "Verify leaderboard ranks Fan 1 (10 pts) ahead of Fan 2 (3 pts).",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Authorization",
+                "value": "Bearer {{fanToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/leaderboard?scope=match"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Leaderboard sorted with Fan 1 (10 pts) and Fan 2 (3 pts)', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.scope).to.eql('match');",
+                  "  pm.expect(body.entries).to.be.an('array').with.length.at.least(2);",
+                  "  const priya = body.entries.find((e) => e.userId === pm.collectionVariables.get('fanUserId'));",
+                  "  pm.expect(priya, 'Priya entry').to.be.an('object');",
+                  "  pm.expect(priya.points).to.eql(10);",
+                  "  pm.expect(body.currentUser).to.be.an('object');",
+                  "  pm.expect(body.currentUser.points).to.eql(10);",
+                  "  for (let i = 1; i < body.entries.length; i++) {",
+                  "    pm.expect(body.entries[i - 1].points).to.be.at.least(body.entries[i].points);",
+                  "  }",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "06 Chat, Moderation & Rate Limit",
+      "description": "Verify chat authentication, 422 moderation block, 5/10s rate limit (429 + Retry-After), and chat history.",
+      "item": [
+        {
+          "name": "POST /api/matches/:id/chat (No Auth -> 401)",
+          "description": "Verify unauthenticated chat post returns 401.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/chat",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Hello Krikbuzz!\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 401 Unauthorized', () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/chat (Abuse/XSS -> 422)",
+          "description": "Verify moderation blocks unsafe/abusive message with 422 MODERATION_BLOCKED without consuming valid message quota.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{fanToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/chat",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"<script>alert('xss')</script>\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 422 Unprocessable Entity', () => pm.response.to.have.status(422));",
+                  "pm.test('Error code is MODERATION_BLOCKED', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('MODERATION_BLOCKED');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/chat (Valid Message 1 of 5)",
+          "description": "Send valid fan chat message #1 within 5/10s limit.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{fanToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/chat",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"What a match! Cheer #1\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Message persisted with userName and text', () => {",
+                  "  const { message } = pm.response.json();",
+                  "  pm.expect(message.userName).to.eql('Priya M.');",
+                  "  pm.expect(message.text).to.eql('What a match! Cheer #1');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/chat (Valid Message 2 of 5)",
+          "description": "Send valid fan chat message #2 within 5/10s limit.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{fanToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/chat",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"What a match! Cheer #2\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Message persisted with userName and text', () => {",
+                  "  const { message } = pm.response.json();",
+                  "  pm.expect(message.userName).to.eql('Priya M.');",
+                  "  pm.expect(message.text).to.eql('What a match! Cheer #2');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/chat (Valid Message 3 of 5)",
+          "description": "Send valid fan chat message #3 within 5/10s limit.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{fanToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/chat",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"What a match! Cheer #3\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Message persisted with userName and text', () => {",
+                  "  const { message } = pm.response.json();",
+                  "  pm.expect(message.userName).to.eql('Priya M.');",
+                  "  pm.expect(message.text).to.eql('What a match! Cheer #3');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/chat (Valid Message 4 of 5)",
+          "description": "Send valid fan chat message #4 within 5/10s limit.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{fanToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/chat",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"What a match! Cheer #4\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Message persisted with userName and text', () => {",
+                  "  const { message } = pm.response.json();",
+                  "  pm.expect(message.userName).to.eql('Priya M.');",
+                  "  pm.expect(message.text).to.eql('What a match! Cheer #4');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/chat (Valid Message 5 of 5)",
+          "description": "Send valid fan chat message #5 within 5/10s limit.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{fanToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/chat",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"What a match! Cheer #5\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Message persisted with userName and text', () => {",
+                  "  const { message } = pm.response.json();",
+                  "  pm.expect(message.userName).to.eql('Priya M.');",
+                  "  pm.expect(message.text).to.eql('What a match! Cheer #5');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/chat (6th Message -> 429 Rate Limited)",
+          "description": "Verify 6th message within 10 seconds triggers 429 RATE_LIMITED with Retry-After header.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{fanToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/chat",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"Message #6 exceeds rate limit\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 429 Too Many Requests', () => pm.response.to.have.status(429));",
+                  "pm.test('Returns RATE_LIMITED and Retry-After header', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('RATE_LIMITED');",
+                  "  pm.response.to.have.header('Retry-After');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/matches/:id/chat?limit=10",
+          "description": "Verify persisted chat history excludes blocked messages.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/chat?limit=10"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Chat history returns posted messages without blocked XSS payload', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.messages).to.be.an('array').with.length.at.least(5);",
+                  "  const blocked = body.messages.find((m) => m.text.includes('<script>'));",
+                  "  pm.expect(blocked).to.be.undefined;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "07 Ask AI, Summary & Push",
+      "description": "Verify grounded /ask answers, unknown question refusal, innings summary endpoint, and push subscription lifecycle.",
+      "item": [
+        {
+          "name": "POST /api/matches/:id/ask (Grounded Top Scorer)",
+          "description": "Ask a match-stats question and verify grounded=true with live seq reference.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/ask",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Who is the top scorer?\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Answer is grounded in stored match stats', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.grounded).to.eql(true);",
+                  "  pm.expect(body.answer).to.be.a('string').and.not.empty;",
+                  "  pm.expect(body.asOfSeq).to.be.a('number').above(0);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/ask (Out-of-Scope Refusal)",
+          "description": "Ask an external weather question not in match data and verify grounded=false refusal.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/ask",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Will it rain in Mumbai tomorrow?\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Refuses ungrounded question clearly', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.grounded).to.eql(false);",
+                  "  pm.expect(body.answer.toLowerCase()).to.include('not available');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/matches/:id/ask (Blank Question -> 400)",
+          "description": "Verify blank question triggers 400 VALIDATION_ERROR.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/ask",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"   \"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('Error code is VALIDATION_ERROR', () => {",
+                  "  pm.expect(pm.response.json().error.code).to.eql('VALIDATION_ERROR');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET /api/matches/:id/summary",
+          "description": "Verify innings summary endpoint returns valid structure.",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/matches/{{matchId}}/summary"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns summaries array for matchId', () => {",
+                  "  const body = pm.response.json();",
+                  "  pm.expect(body.matchId).to.eql('demo');",
+                  "  pm.expect(body.summaries).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST /api/push/subscribe",
+          "description": "Register a Web Push subscription for wicket alerts.",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{fanToken}}"
+              }
+            ],
+            "url": "{{baseUrl}}/api/push/subscribe",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"matchId\": \"{{matchId}}\",\n  \"subscription\": {\n    \"endpoint\": \"https://fcm.googleapis.com/fcm/send/krikbuzz-postman-test\",\n    \"keys\": {\n      \"p256dh\": \"test-p256dh-key\",\n      \"auth\": \"test-auth-key\"\n    }\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 201 Created', () => pm.response.to.have.status(201));",
+                  "pm.test('Returns subscribed: true', () => {",
+                  "  pm.expect(pm.response.json()).to.eql({ subscribed: true });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE /api/push/subscribe",
+          "description": "Remove the registered Web Push subscription.",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/push/subscribe",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"endpoint\": \"https://fcm.googleapis.com/fcm/send/krikbuzz-postman-test\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status is 200 OK', () => pm.response.to.have.status(200));",
+                  "pm.test('Returns subscribed: false', () => {",
+                  "  pm.expect(pm.response.json()).to.eql({ subscribed: false });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
