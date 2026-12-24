@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            backend/api/package-lock.json
+            frontend/web/package-lock.json
+      - name: Install backend dependencies
+        working-directory: backend/api
+        run: npm ci
+      - name: Check and test backend
+        working-directory: backend/api
+        run: |
+          npm run typecheck
+          npm test
+          npm run build
+      - name: Install frontend dependencies
+        working-directory: frontend/web
+        run: npm ci
+      - name: Check and build frontend
+        working-directory: frontend/web
+        run: |
+          npm run typecheck
+          npm run verify
+          npm run build
+      - name: Build backend container
+        run: docker build --tag krikbuzz-api:${{ github.sha }} backend/api

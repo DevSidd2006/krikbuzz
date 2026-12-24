@@ -673,13 +673,15 @@ export class PgStore implements ApiStore {
     innings: 1 | 2;
     highlights: [string, string, string];
     asOfSeq: number;
+    source: "llm" | "fallback";
   }): Promise<InningsSummaryRecord> {
     const res = await this.pool.query(
-      `INSERT INTO innings_summaries (id, match_id, cycle, innings, highlights, as_of_seq)
-       VALUES ($1, $2, $3, $4, $5::jsonb, $6)
+      `INSERT INTO innings_summaries (id, match_id, cycle, innings, highlights, as_of_seq, source)
+       VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7)
        ON CONFLICT (match_id, cycle, innings) DO UPDATE
          SET highlights = EXCLUDED.highlights,
              as_of_seq = EXCLUDED.as_of_seq,
+             source = EXCLUDED.source,
              generated_at = NOW()
        RETURNING *;`,
       [
@@ -688,45 +690,60 @@ export class PgStore implements ApiStore {
         params.cycle,
         params.innings,
         JSON.stringify(params.highlights),
-        params.asOfSeq
+        params.asOfSeq,
+        params.source
       ]
     );
     const row = res.rows[0] as Record<string, unknown>;
     return {
+      cycle: Number(row.cycle),
       innings: Number(row.innings) as 1 | 2,
       highlights: row.highlights as [string, string, string],
       asOfSeq: Number(row.as_of_seq),
-      generatedAt: new Date(String(row.generated_at)).toISOString()
+      generatedAt: new Date(String(row.generated_at)).toISOString(),
+      source: row.source as "llm" | "fallback"
     };
   }
 
   async getInningsSummaries(params: {
     matchId: string;
-    cycle: number;
+    cycle?: number;
     innings?: 1 | 2;
   }): Promise<InningsSummaryRecord[]> {
-    const res = params.innings
-      ? await this.pool.query(
-          `SELECT * FROM innings_summaries
-           WHERE match_id = $1 AND cycle = $2 AND innings = $3
-           ORDER BY innings ASC;`,
-          [params.matchId, params.cycle, params.innings]
-        )
-      : await this.pool.query(
-          `SELECT * FROM innings_summaries
-           WHERE match_id = $1 AND cycle = $2
-           ORDER BY innings ASC;`,
-          [params.matchId, params.cycle]
-        );
+    // With no cycle supplied, select the newest cycle that has any summary for
+    // this match. With no summaries at all, the comparison yields no rows.
+    const res = await this.pool.query(
+      `SELECT * FROM innings_summaries
+       WHERE match_id = $1
+         AND cycle = COALESCE(
+           $2::int,
+           (SELECT MAX(cycle) FROM innings_summaries WHERE match_id = $1)
+         )
+         AND ($3::int IS NULL OR innings = $3)
+       ORDER BY innings ASC;`,
+      [params.matchId, params.cycle ?? null, params.innings ?? null]
+    );
     return res.rows.map((r) => {
       const row = r as Record<string, unknown>;
       return {
+        cycle: Number(row.cycle),
         innings: Number(row.innings) as 1 | 2,
         highlights: row.highlights as [string, string, string],
         asOfSeq: Number(row.as_of_seq),
-        generatedAt: new Date(String(row.generated_at)).toISOString()
+        generatedAt: new Date(String(row.generated_at)).toISOString(),
+        source: (row.source as "llm" | "fallback") ?? "fallback"
       };
     });
+  }
+
+  async listSummaryCycles(matchId: string): Promise<number[]> {
+    const res = await this.pool.query(
+      `SELECT DISTINCT cycle FROM innings_summaries
+       WHERE match_id = $1
+       ORDER BY cycle ASC;`,
+      [matchId]
+    );
+    return res.rows.map((r) => Number((r as { cycle: unknown }).cycle));
   }
 
   async upsertPushSubscription(input: PushSubscriptionInput): Promise<void> {

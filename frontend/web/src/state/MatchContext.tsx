@@ -69,6 +69,7 @@ export function MatchProvider({ children }: { children: ReactNode }) {
 
   const lastSeqRef = useRef(0);
   const activeCycleRef = useRef<number | null>(null);
+  const summariesMatchIdRef = useRef<string | null>(null);
   const refreshInFlightRef = useRef(false);
   const bannerTimerRef = useRef<number | null>(null);
 
@@ -116,6 +117,19 @@ export function MatchProvider({ children }: { children: ReactNode }) {
           api.getSummaries(targetId)
         ]);
         const activeInnings = detailRes.match.currentInnings;
+
+        // When a new match is selected, clear stale summaries. On the same match
+        // (e.g. demo cycle auto-reset after innings completion) keep completed
+        // summaries so they stay visible across the cycle boundary.
+        if (summariesMatchIdRef.current !== targetId) {
+          summariesMatchIdRef.current = targetId;
+          setSummaries([]);
+        }
+        const fetched = sumRes.summaries;
+        if (fetched.length > 0 || summaries.length === 0) {
+          setSummaries(fetched);
+        }
+
         setMatch(detailRes.match);
         setBalls(detailRes.match.recentBalls);
         activeCycleRef.current = detailRes.match.cycle;
@@ -125,7 +139,6 @@ export function MatchProvider({ children }: { children: ReactNode }) {
         setChatMessages(chatRes.messages);
         setPredictions(predRes);
         setLeaderboard(lbRes);
-        setSummaries(sumRes.summaries);
         setError(null);
         // Gate WebSocket connect until initial lastSeq is loaded (prevents since=0 replay storm)
         setReadyMatchId(targetId);
@@ -306,7 +319,8 @@ export function MatchProvider({ children }: { children: ReactNode }) {
                   innings: msg.innings,
                   highlights: msg.highlights,
                   asOfSeq: msg.asOfSeq,
-                  generatedAt: new Date().toISOString()
+                  generatedAt: new Date().toISOString(),
+                  source: msg.source
                 }
               ].sort((a, b) => a.innings - b.innings);
             });

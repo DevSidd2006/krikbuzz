@@ -150,12 +150,16 @@ export interface ApiStore {
     innings: 1 | 2;
     highlights: [string, string, string];
     asOfSeq: number;
+    source: "llm" | "fallback";
   }): Promise<InningsSummaryRecord>;
   getInningsSummaries(params: {
     matchId: string;
-    cycle: number;
+    /** Omit to get the latest cycle that has stored summaries for the match. */
+    cycle?: number;
     innings?: 1 | 2;
   }): Promise<InningsSummaryRecord[]>;
+  /** Ascending list of cycles that have at least one stored innings summary. */
+  listSummaryCycles(matchId: string): Promise<number[]>;
   upsertPushSubscription(input: PushSubscriptionInput): Promise<void>;
   deletePushSubscription(endpoint: string): Promise<boolean>;
 

@@ -8,6 +8,7 @@
     "build": "tsc",
     "start": "node dist/server.js",
     "migrate": "tsx src/store/migrate.ts",
+    "check:public-realtime": "node scripts/public-realtime-check.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

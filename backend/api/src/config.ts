@@ -18,14 +18,16 @@ const EnvSchema = z.object({
     .default("true")
     .transform((v) => v === "true"),
   DEMO_TICK_MS: z.coerce.number().int().min(200).max(3000).default(2500),
-  AI_PROVIDER: z.enum(["none", "gemini", "groq", "openrouter"]).default("none"),
+  AI_PROVIDER: z.enum(["none", "gemini", "groq", "openrouter", "nvidia"]).default("none"),
   AI_TIMEOUT_MS: z.coerce.number().int().min(200).max(15000).default(4000),
   GEMINI_API_KEY: z.string().optional(),
   GEMINI_MODEL: z.string().default("gemini-2.5-flash"),
   GROQ_API_KEY: z.string().optional(),
-  GROQ_MODEL: z.string().default("llama-3.3-70b-versatile"),
+  GROQ_MODEL: z.string().default("qwen/qwen3.8-27b"),
   OPENROUTER_API_KEY: z.string().optional(),
-  OPENROUTER_MODEL: z.string().default("nvidia/nemotron-3.5-lightning:free")
+  OPENROUTER_MODEL: z.string().default("nvidia/nemotron-3.5-lightning:free"),
+  NVIDIA_API_KEY: z.string().optional(),
+  NVIDIA_MODEL: z.string().default("nvidia/nemotron-3.5-lightning-30b-a3b")
 });
 
 export interface AppConfig {
@@ -40,7 +42,7 @@ export interface AppConfig {
   adminSeed: { email: string; password: string; name: string } | null;
   demoSimulatorEnabled: boolean;
   demoTickMs: number;
-  aiProvider: "none" | "gemini" | "groq" | "openrouter";
+  aiProvider: "none" | "gemini" | "groq" | "openrouter" | "nvidia";
   aiTimeoutMs: number;
   geminiApiKey: string | null;
   geminiModel: string;
@@ -48,6 +50,8 @@ export interface AppConfig {
   groqModel: string;
   openrouterApiKey: string | null;
   openrouterModel: string;
+  nvidiaApiKey: string | null;
+  nvidiaModel: string;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -92,6 +96,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     groqApiKey: parsed.GROQ_API_KEY?.trim() || null,
     groqModel: parsed.GROQ_MODEL,
     openrouterApiKey: parsed.OPENROUTER_API_KEY?.trim() || null,
-    openrouterModel: parsed.OPENROUTER_MODEL
+    openrouterModel: parsed.OPENROUTER_MODEL,
+    nvidiaApiKey: parsed.NVIDIA_API_KEY?.trim() || null,
+    nvidiaModel: parsed.NVIDIA_MODEL
   };
 }

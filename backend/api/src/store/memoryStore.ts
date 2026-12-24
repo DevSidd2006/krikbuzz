@@ -561,29 +561,52 @@ export class MemoryStore implements ApiStore {
     innings: 1 | 2;
     highlights: [string, string, string];
     asOfSeq: number;
+    source: "llm" | "fallback";
   }): Promise<InningsSummaryRecord> {
     const record: InningsSummaryRecord = {
+      cycle: params.cycle,
       innings: params.innings,
       highlights: params.highlights,
       asOfSeq: params.asOfSeq,
-      generatedAt: new Date().toISOString()
+      generatedAt: new Date().toISOString(),
+      source: params.source
     };
     this.summaries.set(`${params.matchId}:${params.cycle}:${params.innings}`, record);
-    return record;
+    return { ...record };
   }
 
   async getInningsSummaries(params: {
     matchId: string;
-    cycle: number;
+    cycle?: number;
     innings?: 1 | 2;
   }): Promise<InningsSummaryRecord[]> {
+    let cycle = params.cycle;
+    if (cycle === undefined) {
+      const cycles = await this.listSummaryCycles(params.matchId);
+      cycle = cycles[cycles.length - 1];
+    }
+    if (cycle === undefined) return [];
+
     const out: InningsSummaryRecord[] = [];
     for (const innings of [1, 2] as const) {
       if (params.innings && params.innings !== innings) continue;
-      const item = this.summaries.get(`${params.matchId}:${params.cycle}:${innings}`);
-      if (item) out.push(item);
+      const item = this.summaries.get(`${params.matchId}:${cycle}:${innings}`);
+      if (item) out.push({ ...item });
     }
     return out;
+  }
+
+  async listSummaryCycles(matchId: string): Promise<number[]> {
+    const prefix = `${matchId}:`;
+    const cycles = new Set<number>();
+    for (const key of this.summaries.keys()) {
+      if (!key.startsWith(prefix)) continue;
+      const cycle = Number(key.slice(prefix.length).split(":")[0]);
+      if (Number.isInteger(cycle) && cycle >= 1) {
+        cycles.add(cycle);
+      }
+    }
+    return Array.from(cycles).sort((a, b) => a - b);
   }
 
   async upsertPushSubscription(input: PushSubscriptionInput): Promise<void> {

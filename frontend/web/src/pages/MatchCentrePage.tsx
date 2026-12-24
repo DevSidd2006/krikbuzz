@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { BucketPicker } from "../components/BucketPicker";
 import { api, ApiClientError } from "../lib/api";
-import { describeBallBadge, formatBallHeadline } from "../lib/cricket";
+import { describeBallBadge, formatBallHeadline, formatTime } from "../lib/cricket";
 import type { PredictionBucket } from "../lib/types";
 import { useAuth } from "../state/AuthContext";
 import { useMatch } from "../state/MatchContext";
@@ -316,8 +316,15 @@ export function MatchCentrePage() {
                 <div className="sheet-body stack" style={{ gap: 10 }}>
                   {summaries.map((sum) => (
                     <div key={sum.innings}>
-                      <div style={{ fontWeight: 600, fontSize: 12.5, marginBottom: 4 }}>
-                        Innings {sum.innings}
+                      <div className="between" style={{ marginBottom: 4 }}>
+                        <span style={{ fontWeight: 600, fontSize: 12.5 }}>
+                          Innings {sum.innings}
+                        </span>
+                        <span className="sheet-meta mono">
+                          seq {sum.asOfSeq}
+                          {formatTime(sum.generatedAt) ? ` · ${formatTime(sum.generatedAt)}` : ""}
+                          {` · ${sum.source === "llm" ? "AI" : "Fallback"}`}
+                        </span>
                       </div>
                       <ul className="summary-list">
                         {sum.highlights.map((h, idx) => (
@@ -366,7 +373,13 @@ export function MatchCentrePage() {
                           <p className="ball-copy">
                             <strong>{formatBallHeadline(ball)}</strong>
                           </p>
-                          {ball.commentary && <p className="ball-note">{ball.commentary}</p>}
+                          {ball.commentary ? (
+                            <p className="ball-note">{ball.commentary}</p>
+                          ) : (
+                            <p className="ball-note" aria-live="polite">
+                              Generating commentary…
+                            </p>
+                          )}
                         </div>
                       </article>
                     </div>

@@ -57,7 +57,7 @@ Every `4xx` and `5xx` HTTP response returns a consistent error object:
 | Chat | `POST /api/matches/:id/chat` | Bearer (`fan`, `admin`) | Required | `M5` |
 | Chat | `GET /api/matches/:id/chat` | Public | Proposed | `M5`, `03-chat-and-ask.html` |
 | AI | `POST /api/matches/:id/ask` | Public or Bearer (rate-limited) | Required | `M6b` |
-| AI | `GET /api/matches/:id/summary` | Public | Proposed | `G2` |
+| AI | `GET /api/matches/:id/summary` | Public | Implemented | `G2` |
 | Admin | `POST /api/matches/:id/simulate` | Bearer (`admin` only) | Required | `M1`, `M2` |
 | Push | `POST /api/push/subscribe` | Optional Bearer | Proposed | Bonus |
 | Push | `DELETE /api/push/subscribe` | Optional Bearer | Proposed | Bonus |
@@ -768,17 +768,25 @@ Sent before closing when a connection parameter is invalid.
 
 ### `GET /api/matches/:id/summary`
 
-**Proposed (`G2`).** Returns AI-generated three-highlight summaries for completed innings, grounded in stored match deliveries.
+**Implemented (`G2`).** Returns AI-generated three-highlight summaries for completed innings, grounded in stored match deliveries. Summaries are stored per match, cycle, and innings, so completed summaries stay retrievable after the `demo` simulator auto-resets to a new cycle.
 
 - **Auth:** Public.
-- **Query parameters (proposed optional):** `innings` (`"1"` | `"2"`).
-- **Response `200 OK` (example):**
+- **Query parameters:**
+  - `cycle` (optional positive integer): Return summaries stored for this cycle only. When omitted, the highest cycle that has stored summaries for the match is selected; if no summaries exist yet, the match's current cycle is used and `summaries` is empty.
+  - `innings` (optional `"1"` | `"2"`): Filter within the selected cycle only.
+- **Cycle labelling:** Top-level `cycle` is the cycle the returned summaries belong to, `currentCycle` is the match's current cycle, and `isCurrentCycle` is `true` only when the two match. Each summary also carries its own `cycle`. A summary is never relabelled when the demo advances cycles: after a reset, the default request still returns the latest completed cycle with `isCurrentCycle: false`; use `?cycle=<n>` to read an older cycle, or `?cycle=<currentCycle>` to see only the new cycle (empty until its first innings completes).
+- **Response `200 OK` (example after the demo auto-reset: cycle 1 summary, match now in cycle 2):**
 
 ```json
 {
 	"matchId": "demo",
+	"cycle": 1,
+	"currentCycle": 2,
+	"isCurrentCycle": false,
+	"availableCycles": [1],
 	"summaries": [
 		{
+			"cycle": 1,
 			"innings": 1,
 			"highlights": [
 				"Bengaluru XI finished on 190/6 from 20.0 overs.",
@@ -786,13 +794,16 @@ Sent before closing when a connection parameter is invalid.
 				"K. Patel and R. Nair conceded 14 extras across the innings."
 			],
 			"asOfSeq": 124,
-			"generatedAt": "2026-12-24T04:01:10Z"
+			"generatedAt": "2026-12-24T04:01:10.000Z",
+			"source": "llm"
 		}
 	]
 }
 ```
 
-- **Errors:** `404` unknown match ID.
+- **Response fields:** `matchId`; `cycle` (selected cycle); `currentCycle` (match's live cycle); `isCurrentCycle`; `availableCycles` (ascending cycles with at least one stored summary); `summaries` (items: `cycle`, `innings`, `highlights`, `asOfSeq`, `generatedAt`, `source`). `source` is `"llm"` only when all three highlights came from the model and `"fallback"` when any line is deterministic.
+- **WebSocket:** The `innings_summary` event also carries `cycle`, so clients can distinguish a late-arriving summary for a previous cycle from the current one.
+- **Errors:** `400` invalid `cycle` or `innings`, `404` unknown match ID.
 
 ## Admin simulator control
 

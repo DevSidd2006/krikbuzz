@@ -273,10 +273,12 @@ export interface ChatMessageRecord {
 }
 
 export interface InningsSummaryRecord {
+  cycle: number;
   innings: 1 | 2;
   highlights: [string, string, string];
   asOfSeq: number;
   generatedAt: string;
+  source: "llm" | "fallback";
 }
 
 export type WsServerMessage =
@@ -310,8 +312,10 @@ export type WsServerMessage =
   | {
       type: "innings_summary";
       matchId: string;
+      cycle: number;
       innings: 1 | 2;
       highlights: [string, string, string];
+      source: "llm" | "fallback";
       asOfSeq: number;
     }
   | {

@@ -1,11 +1,13 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { api, ApiClientError } from "../lib/api";
 import { useAuth } from "../state/AuthContext";
 import { useMatch } from "../state/MatchContext";
 
 export function AccountPage() {
   const { user, token, login, signup, logout } = useAuth();
-  const { match, matches, selectMatch, refreshAll } = useMatch();
+  const { match, matches, balls, summaries, selectMatch, refreshAll } = useMatch();
+  const latestBall = balls[0] ?? null;
 
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [name, setName] = useState("");
@@ -207,6 +209,30 @@ export function AccountPage() {
                 <td>Deliveries (seq)</td>
                 <td className="num">{match ? match.lastSeq : 0}</td>
               </tr>
+              {match && (
+                <>
+                  <tr>
+                    <td>Score</td>
+                    <td className="num">
+                      Inn {match.currentInnings} · {match.score.runs}/{match.score.wickets} ({match.score.overs} ov)
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Innings summaries</td>
+                    <td className="num">
+                      {summaries.length} saved · <Link to="/">View</Link>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td>Latest commentary</td>
+                    <td className="num" style={{ maxWidth: 260, whiteSpace: "normal" }}>
+                      {latestBall
+                        ? `${latestBall.overDisplay}: ${latestBall.commentary ?? "Generating…"}`
+                        : "—"}
+                    </td>
+                  </tr>
+                </>
+              )}
             </tbody>
           </table>
 

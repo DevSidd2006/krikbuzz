@@ -85,12 +85,14 @@ function hasExplicitDeliveryFields(body: SimulateBody): boolean {
 async function runAsyncPostCommitAi(params: {
   matchId: string;
   ball: BallEvent;
+  /** Match state as of this ball's commit, before any later demo cycle reset. */
+  matchAtBall: MatchRecord;
   inningsCompleted: { innings: 1 | 2 } | null;
   store: ApiStore;
   bus: RealtimeBus;
   aiProvider: AiProvider;
 }): Promise<void> {
-  const { matchId, ball, inningsCompleted, store, bus, aiProvider } = params;
+  const { matchId, ball, matchAtBall, inningsCompleted, store, bus, aiProvider } = params;
   try {
     const commentary = await aiProvider.generateBallCommentary(ball);
     await store.updateBallCommentary(matchId, ball.seq, commentary);
@@ -106,10 +108,8 @@ async function runAsyncPostCommitAi(params: {
 
   if (inningsCompleted) {
     try {
-      const match = await store.getMatch(matchId);
-      if (!match) return;
       const cycleBalls = await store.getCycleBalls(matchId, ball.cycle);
-      const facts = buildMatchFacts(match, cycleBalls);
+      const facts = buildMatchFacts(matchAtBall, cycleBalls);
       const highlights = await aiProvider.generateInningsHighlights(
         facts,
         inningsCompleted.innings
@@ -118,14 +118,17 @@ async function runAsyncPostCommitAi(params: {
         matchId,
         cycle: ball.cycle,
         innings: inningsCompleted.innings,
-        highlights,
-        asOfSeq: ball.seq
+        highlights: highlights.highlights,
+        asOfSeq: ball.seq,
+        source: highlights.source
       });
       await bus.publish(matchId, {
         type: "innings_summary",
         matchId,
+        cycle: ball.cycle,
         innings: inningsCompleted.innings,
-        highlights,
+        highlights: highlights.highlights,
+        source: highlights.source,
         asOfSeq: ball.seq
       });
     } catch {
@@ -244,6 +247,7 @@ export async function ingestSimulatedDelivery(params: {
     void runAsyncPostCommitAi({
       matchId,
       ball,
+      matchAtBall: updatedMatch,
       inningsCompleted: prepared.inningsCompleted,
       store,
       bus,

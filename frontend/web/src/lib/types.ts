@@ -271,7 +271,8 @@ export const InningsSummarySchema = z.object({
   innings: z.union([z.literal(1), z.literal(2)]),
   highlights: z.tuple([z.string(), z.string(), z.string()]),
   asOfSeq: z.number(),
-  generatedAt: z.string()
+  generatedAt: z.string(),
+  source: z.enum(["llm", "fallback"])
 });
 export type InningsSummary = z.infer<typeof InningsSummarySchema>;
 
@@ -320,6 +321,7 @@ export const WsServerMessageSchema = z.discriminatedUnion("type", [
     matchId: z.string(),
     innings: z.union([z.literal(1), z.literal(2)]),
     highlights: z.tuple([z.string(), z.string(), z.string()]),
+    source: z.enum(["llm", "fallback"]),
     asOfSeq: z.number()
   }),
   z.object({

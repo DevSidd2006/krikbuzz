@@ -98,6 +98,7 @@ CREATE TABLE IF NOT EXISTS innings_summaries (
   innings INTEGER NOT NULL CHECK (innings IN (1, 2)),
   highlights JSONB NOT NULL,
   as_of_seq INTEGER NOT NULL CHECK (as_of_seq >= 0),
+  source TEXT NOT NULL DEFAULT 'fallback' CHECK (source IN ('llm', 'fallback')),
   generated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE (match_id, cycle, innings)
 );
