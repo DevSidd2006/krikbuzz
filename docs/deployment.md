@@ -2,14 +2,20 @@
 
 ## Verified inventory
 
-Checked on 24 December 2026 without creating, changing, or publishing resources.
+Last re-verified on 26 December 2026 (IST) against live Railway, Vercel, and local Docker state.
 
-- The GitHub account has administrator access to the public `DevSidd2006/krikbuzz` repository. The default branch is `master`.
-- The connected Vercel Hobby team has projects and verified domains, but no Krikbuzz project or deployment.
-- The connected Cloudflare account has no zones, Workers, D1 databases, or KV namespaces.
-- No connected managed PostgreSQL or Redis resource was found.
-- Local PostgreSQL 16 and Redis 8 containers are healthy and use Docker volumes. They are development resources, have no restart policy, and are not public release infrastructure.
-- The API and frontend have no current public URL. HTTPS and WSS are therefore not yet testable.
+- **Source control**: Public `DevSidd2006/krikbuzz` repository on GitHub (default branch `master`), current deployed commit `f1cf8018d031a03e1d10c3f7854bfc8f0b579efb`.
+- **Frontend (Vercel)**: Project `krikbuzz` (`prj_tbmAN5HrMRYUIjpFqK7J17jpDUX6`), latest production deployment `dpl_4AzQwDfB3CDtUteCqVv4Qceto4ww` (`READY`, auto-synced to `master` at `f1cf8018d031a03e1d10c3f7854bfc8f0b579efb`). Verified production domains: `https://krikbuzz.devsidd.tech` and `https://krikbuzz-gamma-eight.vercel.app`.
+- **Backend & data (Railway)**: Project `welcoming-stillness` (`d79cb7ef-abcf-4199-be02-e4f0be31bcfa`), environment `production` (`8f849a3e-68b0-4b04-94ad-45c3feb3d951`), workspace on **trial plan** (`$5.00` credits available, `$0.06` used, `$0.00` invoiced, projected `$0.07`). **No staged changes** are pending.
+  - `krikbuzz-api-staging` (`aefcb0fb-1b17-401a-8cec-75b17cf7529e`): `SUCCESS`, pinned to immutable image `sidd1969/krikbuzz-api:f1cf801` (digest `sha256:a29cb9efa289ed896ff58ed496af4c16450e8ec1fa428893cc2ed0f958890feb`), 1 replica in `asia-southeast1-eqsg3a`. Healthcheck `/api/ready`, CDN and tracing enabled, `STORAGE_DRIVER=postgres`, `DEMO_SIMULATOR_ENABLED=true`, `SPORTSCORE_ENABLED=false`.
+    - Live domain: `https://krikbuzz-api-staging-production.up.railway.app` (`/api/health` HTTP 200, `/api/ready` HTTP 200 with `database: "ok"`).
+    - Custom domain `krikbuzz-api.devsidd.tech`: `CNAME` propagated to `juc77pd5.up.railway.app`, **pending** `_railway-verify.krikbuzz-api.devsidd.tech` TXT ownership check (`CERTIFICATE_STATUS_TYPE_VALIDATING_OWNERSHIP`).
+  - `Postgres` (`02d837ca-336f-4494-976b-8958ce8aa235`): `SUCCESS`, `ghcr.io/railwayapp-templates/postgres-ssl:18`, 1 replica in `asia-southeast1-eqsg3a`, 500 MB volume (`postgres-volume`, 106.6 MB / 21% used), **no public TCP proxy**, **0 backups / no schedule**, **PITR disabled**.
+  - `Redis` (`d06878ff-0090-460c-9adb-f8c4519545b9`): `SUCCESS`, `redis:8.2`, 1 replica in `asia-southeast1-eqsg3a`, 500 MB volume (`redis-volume`).
+- **Backups & plan limit**: Railway manual volume backups, automatic backup schedules, and PITR are unavailable on the current trial plan. An off-platform OpenBot routine now exports PostgreSQL through Railway private SSH daily at 03:00 IST. Archives are encrypted with Windows DPAPI for the current Windows user and saved in `C:\Users\Sid\OpenBot\Shared\Krikbuzz\backups`; the first live archive was restored successfully into an isolated PostgreSQL 18 container on 26 December 2026 (134 balls, 2 predictions, 3 users). The routine needs this Windows host running and its Railway CLI signed in; it does not replace Railway managed backups or PITR.
+- **Local development**: Local Docker PostgreSQL 16 (`127.0.0.1:55432`) and Redis 8.2 (`127.0.0.1:56379`) are healthy development resources (not public release infrastructure). Note the **PostgreSQL 16 (local/CI) vs 18 (Railway)** major-version gap.
+- **Other connected accounts**: Cloudflare currently has no zones, Workers, D1 databases, or KV namespaces used by Krikbuzz.
+- Older pre-deployment notes remain in [infra/railway/README.md](../infra/railway/README.md) for historical context.
 
 ## Local container release check
 
@@ -62,13 +68,14 @@ The previously exposed Groq and NVIDIA credentials must be revoked and replaced 
 
 ## Release blockers
 
-1. No API hosting target or public hostname has been authorized.
-2. No managed PostgreSQL or Redis service exists. Local Docker volumes are not a production substitute.
-3. There is no HTTPS/WSS endpoint, DNS record, certificate, backup policy, uptime monitor, or rollback target.
-4. The API now supports an exact configured trusted-proxy hop count via `TRUST_PROXY_HOPS` (default 0 = no trust). The exact value must be set once the reverse-proxy topology is chosen so HTTP and WebSocket rate limits use the real client IP without trusting arbitrary forwarded headers.
-5. The health endpoint verifies PostgreSQL but not Redis subscription readiness. Public smoke checks must include a real WebSocket connection and cross-instance Redis fan-out.
-6. The current WebSocket per-IP limit is 100. The required 50-client probe fits, but proxy topology must be verified before larger shared-egress tests.
-7. Provider credentials exposed in chat require rotation.
+1. **No Railway managed backups or PITR**: Daily encrypted off-platform `pg_dump` is active and a live archive passed an isolated restore drill. Railway's managed backup schedules and PITR remain unavailable on the trial plan; upgrade to Pro if platform-managed recovery is required.
+2. **Custom API domain TLS pending**: `krikbuzz-api.devsidd.tech` is waiting on the `_railway-verify.krikbuzz-api.devsidd.tech` TXT ownership record before Railway issues its TLS certificate. Use `https://krikbuzz-api-staging-production.up.railway.app` until verified.
+3. **Single API replica**: Railway runs 1 replica of `krikbuzz-api-staging`. Production cross-instance Redis Pub/Sub fan-out has not yet been tested across 2 replicas.
+4. **SportScore disabled in production**: `SPORTSCORE_ENABLED=false` on `krikbuzz-api-staging`.
+5. **Health check scope**: `/api/ready` verifies PostgreSQL (and SportScore budget status) but not Redis subscription readiness. Keep real WebSocket checks in smoke verification.
+6. **PostgreSQL major-version gap**: Local/CI use PostgreSQL 16 while Railway runs PostgreSQL 18.
+7. **Key rotation**: Previously exposed provider credentials (`GROQ_API_KEY`, `NVIDIA_API_KEY`, `OPENROUTER_API_KEY`) should be rotated if not already replaced.
+8. **Release pinning rule**: Keep `krikbuzz-api-staging` pinned to an immutable commit-SHA tag (currently `sidd1969/krikbuzz-api:f1cf801`, digest `sha256:a29cb9efa289ed896ff58ed496af4c16450e8ec1fa428893cc2ed0f958890feb`). Do not deploy mutable `:latest` tags in production.
 
 ## Safe release sequence
 

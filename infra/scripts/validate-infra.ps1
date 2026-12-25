@@ -19,6 +19,8 @@ $RequiredFiles = @(
   ".github/workflows/ci.yml",
   "infra/docker/web.Dockerfile",
   "infra/nginx/default.conf",
+  "infra/railway/README.md",
+  "infra/railway/api.env.example",
   "infra/scripts/smoke-check.mjs",
   "docs/deployment.md",
   "docs/runbook.md"
@@ -62,13 +64,14 @@ foreach ($Key in $SchemaKeys) {
 }
 Report ".env.example key parity" ($MissingKeys.Count -eq 0) $(if ($MissingKeys.Count -eq 0) { "$($SchemaKeys.Count) config keys covered" } else { "missing: $($MissingKeys -join ', ')" })
 
-# 4. Placeholder safety check (no obvious live API key prefixes in .env.example)
+# 4. Placeholder safety check (no obvious live API key prefixes in env templates)
 $Suspicious = @("gsk_", "sk-or-v1-", "nvapi-", "AIzaSy")
+$RailwayEnvText = Get-Content -Raw (Join-Path $RepoRoot "infra/railway/api.env.example")
 $Hits = @()
 foreach ($Prefix in $Suspicious) {
-  if ($EnvText.Contains($Prefix)) { $Hits += $Prefix }
+  if ($EnvText.Contains($Prefix) -or $RailwayEnvText.Contains($Prefix)) { $Hits += $Prefix }
 }
-Report ".env.example secret hygiene" ($Hits.Count -eq 0) $(if ($Hits.Count -eq 0) { "no live key prefixes detected" } else { "found prefix: $($Hits -join ', ')" })
+Report "env template secret hygiene" ($Hits.Count -eq 0) $(if ($Hits.Count -eq 0) { "no live key prefixes detected" } else { "found prefix: $($Hits -join ', ')" })
 
 # 5. nginx proxy configuration basic checks
 $NginxText = Get-Content -Raw (Join-Path $RepoRoot "infra/nginx/default.conf")

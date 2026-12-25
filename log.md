@@ -1017,3 +1017,211 @@ pm run build: PASS (	sc -b && vite build)
 
 
 - 2026-12-25 16:42:42 +05:30 | Chief of Staff | Implemented score-platform UX: five-item mobile navigation, Matches source switch for demo and real scores, and wicket/boundary commentary filters. Files: frontend/web/src/components/Layout.tsx, frontend/web/src/pages/MatchesPage.tsx, frontend/web/src/pages/RealMatchesPage.tsx, frontend/web/src/pages/MatchCentrePage.tsx, frontend/web/src/styles.css. Verification: TypeScript typecheck and production build passed (project-local TEMP).
+
+- 2026-12-25 16:49:08 +05:30 | Chief of Staff | Recommended next video-inspired Krikbuzz step: define freshness and recovery targets, then run prediction retry/over-close race and two-instance fan-out/failure probes before scaling infrastructure. Files modified: log.md. Verification: based on current architecture and release-readiness status; no product code changed.
+
+- 2026-12-25 16:51:42 +05:30 | Chief of Staff | Assessed whether Krikbuzz should begin cloud transition. Files modified: log.md. Output: recommend staged cloud readiness now, private staging after host/region/cost approval and credential rotation, public release after managed data, security, and live probes; no infrastructure provisioned. Verification: reviewed docs/deployment.md current inventory and release sequence.
+
+- 2026-12-25 16:54:21 +05:30 | Chief of Staff | Started Railway cloud-transition assessment and assigned infrastructure discovery to Senior DevOps Engineer. Files modified: log.md. Verified app deployment configuration names and existing release notes; no cloud resources or product code changed. Awaiting resource findings before deployment decisions.
+
+## 2026-12-25 16:57:19 +05:30 - Senior DevOps Engineer
+- Inspected Railway project `welcoming-stillness` (`d79cb7ef-abcf-4199-be02-e4f0be31bcfa`, env `production` `8f849a3e-68b0-4b04-94ad-45c3feb3d951`, trial plan `$5.00` credits, `$0.04` used, `$0.00` billed, no usage limit) read-only without exposing secrets, creating paid resources, rotating secrets, or deploying.
+- Confirmed `Postgres` (`02d837ca-336f-4494-976b-8958ce8aa235`, `postgres-ssl:18`, 500 MB volume, 0 backups, 1/100 conn, 8.5 MB data) and `Redis` (`d06878ff-0090-460c-9adb-f8c4519545b9`, `redis:8.2.13`, 500 MB volume, 0 backups, 1/10000 clients, 0 keys, RDB on, AOF off) are both `SUCCESS` and live in `iad` with no public TCP proxy live.
+- Flagged pending uncommitted staged patch `de87f4f9-e289-48ae-9724-dc51840d61b8` (6 changes): removes `iad`, sets `asia-southeast1-eqsg3a` (Singapore) on both services, and adds public TCP proxy `5432` + `DATABASE_PUBLIC_URL` on Postgres. Also flagged the PostgreSQL `16` (local/CI) vs `18` (Railway) major-version mismatch.
+- Files created: `infra/railway/api.env.example`, `infra/railway/README.md`.
+- Files modified: `docs/deployment.md`, `infra/scripts/validate-infra.ps1`, `log.md`.
+- Verification: `infra/scripts/validate-infra.ps1` PASS (all required files including Railway prep, `docker compose config --quiet`, 29/29 `.env.example` key parity, secret hygiene on both env templates, nginx rules, `smoke-check.mjs` syntax). No Railway mutations performed.
+
+## 2026-12-25 17:01:24 +05:30 - Senior DevOps Engineer
+- Replaced the uncommitted Railway staged patch `de87f4f9-e289-48ae-9724-dc51840d61b8` (which included Postgres TCP proxy `5432` and `DATABASE_PUBLIC_URL`) by discarding the 6 old staged changes, restaging only `regions: { asia-southeast1-eqsg3a: { numReplicas: 1 } }` on `Postgres` and `Redis`, reviewing `get-staged-changes` (4 clean region changes only), and committing with `accept-deploy`.
+- Verified final Railway state (`welcoming-stillness` / `production`, no pending work):
+  - `Postgres` (`02d837ca-336f-4494-976b-8958ce8aa235`): `SUCCESS` (deployment `dc10ad83-b904-4eac-98dd-8318b2b97237`), volume `postgres-volume` in `asia-southeast1-eqsg3a`, `Domains: none`, `TCP proxies: none`, `DATABASE_PUBLIC_URL` absent (12 private vars).
+  - `Redis` (`d06878ff-0090-460c-9adb-f8c4519545b9`): `SUCCESS` (deployment `7425699d-74a1-4291-a593-99384cfb1a99`), volume `redis-volume` in `asia-southeast1-eqsg3a`, `Domains: none`, `TCP proxies: none`.
+- Billing/cap check: workspace remains on `trial` plan (`$5.00` credits, `$0.04` used, `$0.00` invoiced, no paid upgrade). Railway docs state configurable compute hard limits are `$0` or `$10–$500,000`, so a custom `$5` cap cannot be set separately; the trial plan itself enforces no-card credit-only usage (30 days / `$5` grant).
+- API service was **not** deployed. Logged for CoS reply.
+
+## 2026-12-25 17:07:20 +05:30 - Senior DevOps Engineer
+- Created and deployed private staging API service `krikbuzz-api-staging` (`aefcb0fb-1b17-401a-8cec-75b17cf7529e`) in Railway project `welcoming-stillness` (`production`, region `asia-southeast1-eqsg3a`) using exact committed `f1cf8018d031a03e1d10c3f7854bfc8f0b579efb` (`backend/api` root, `Dockerfile`, zero `.env` files).
+- GitHub App connection (`DevSidd2006/krikbuzz`) returned `User does not have access to the repo`, so uploaded clean `git archive f1cf801 backend/api` directly via Railway CLI (first deploy `137f0a30-d54c-4eb7-a605-a013efbdfa06` failed locating `Dockerfile` while `rootDirectory` was set; cleared `rootDirectory` and redeployed `dfb93ea1-9e59-4572-b053-f2df0d306692` from `backend/api` root).
+- Configured 14 vars: `DATABASE_URL=${{Postgres.DATABASE_URL}}`, `REDIS_URL=${{Redis.REDIS_URL}}`, `NODE_ENV=production`, `PORT=4000`, `STORAGE_DRIVER=postgres`, `AI_PROVIDER=none`, `SPORTSCORE_ENABLED=false`, `ADMIN_EMAIL=""`, `ADMIN_PASSWORD=""`, `TRUST_PROXY_HOPS=0`, `CORS_ORIGIN=http://localhost:5173`, `DEMO_SIMULATOR_ENABLED=false`, `JWT_EXPIRES_IN=7d`, and a fresh 96-char random `JWT_SECRET` set directly via CLI (never printed or saved).
+- Verification: Deployment `dfb93ea1-9e59-4572-b053-f2df0d306692` is `SUCCESS`; startup log confirmed `Krikbuzz API listening on port 4000 (storage=postgres, redis=true)` and `replica 1: healthcheck succeeded` on `GET /api/ready` (meaning startup `runMigrations(pool)` for `001`–`003` completed cleanly on Railway PostgreSQL 18 before `listen`). Redis `Clients` rose from `1/10000` to `4/10000`. All 3 services show `Domains: none`, `TCP proxies: none`. Workspace remains on `trial` plan (`$5.00` credits, `$0.04` used, `$0.00` billed). Temporary staging dir removed.
+- No repo files changed beyond `log.md`; no secrets printed; no public domain or billing upgrade.
+
+- 2026-12-25 17:10:11 +05:30 | Chief of Staff | Reviewed Railway transition evidence: private Singapore API staging SUCCESS on trial, Railway readiness passes with PostgreSQL, Redis connected; migrations completed by startup path. Files modified: log.md. Verification: checked server.ts, health.ts, migrate.ts against reported deployment. Limits: no direct schema listing or PG18 opt-in tests, no public HTTPS/WSS/frontend, no backups; no public deployment or paid upgrade.
+
+## 2026-12-25 17:24:00 +05:30 - Senior DevOps Engineer
+- Checked connected Vercel account (`kushwahasiddhartha31-gmailcom's projects`, Hobby plan) read-only.
+- Found project `krikbuzz` (`prj_tbmAN5HrMRYUIjpFqK7J17jpDUX6`, framework `vite`), deployed from `DevSidd2006/krikbuzz` `master` commit `f1cf8018d031a03e1d10c3f7854bfc8f0b579efb`, status `READY` (`dpl_4heBpWSULxFAnqmFqyKjYUFGaX8p`), primary domain `https://krikbuzz-gamma-eight.vercel.app`.
+- Gaps found: `envs: []` (`VITE_API_BASE` and `VITE_WS_BASE` not set yet), Vercel SSO protection is enabled (`all_except_custom_domains`), and Railway `krikbuzz-api-staging` is still private with no public URL yet. No changes made on Vercel or Railway.
+
+## 2026-12-25 17:27:16 +05:30 - Senior DevOps Engineer
+- Generated Railway public HTTPS/WSS domain on `krikbuzz-api-staging` (`aefcb0fb-1b17-401a-8cec-75b17cf7529e`): `https://krikbuzz-api-staging-production.up.railway.app` (targetPort `4000`).
+- Updated Railway variables: `CORS_ORIGIN=https://krikbuzz-gamma-eight.vercel.app`, `TRUST_PROXY_HOPS=1`; redeploy `f541ab00-e911-4f46-95ef-51a016fe3db6` reached `SUCCESS` (`Postgres` and `Redis` remain private with zero public TCP proxies/domains).
+- Upserted Vercel `krikbuzz` (`prj_tbmAN5HrMRYUIjpFqK7J17jpDUX6`) env vars for `production` and `preview`: `VITE_API_BASE=https://krikbuzz-api-staging-production.up.railway.app/api`, `VITE_WS_BASE=wss://krikbuzz-api-staging-production.up.railway.app/ws`. Triggered production redeploy `dpl_A5NXssnig2ejqitNLKrGUFQReyFr` (`READY`, aliased to `https://krikbuzz-gamma-eight.vercel.app`).
+- Verification: `infra/scripts/smoke-check.mjs https://krikbuzz-api-staging-production.up.railway.app` PASS (`GET /api/health` 200 `{"status":"ok"}`; `GET /api/ready` 200 `status=ready db=ok sportscore enabled=false used24h=0/8000 cooldown=false`). CORS header confirmed: `Access-Control-Allow-Origin: https://krikbuzz-gamma-eight.vercel.app` (HTTP 200). Railway remains on `trial` plan (`$5.00` credits, `$0.04` used, `$0.00` billed).
+- Still open: Vercel SSO protection (`all_except_custom_domains`) requires a Vercel login for visitors; `Postgres`/`Redis` scheduled backups are still off; `SPORTSCORE_ENABLED=false`, `AI_PROVIDER=none`, `DEMO_SIMULATOR_ENABLED=false`, and WSS reconnect probe are not yet run.
+
+## 2026-12-25 17:31:14 +05:30 - Senior DevOps Engineer
+- Ran next safe read-only release gate for live Vercel/Railway (no resource changes, no admin seed, no created matches, no billing changes, no secret exposure).
+- HTTP read-only check on `https://krikbuzz-api-staging-production.up.railway.app`: `GET /api/health` 200 (`651 ms`), `GET /api/ready` 200 (`86 ms`, `database=ok`, `sportscore.enabled=false`), `GET /api/matches` 200 (`97 ms`, returned existing live `demo` match `Bengaluru XI vs Mumbai XI`, `lastSeq=0`).
+- Non-mutating WSS probe on `wss://krikbuzz-api-staging-production.up.railway.app/ws` (all upgrades succeeded cleanly):
+  - Missing `matchId`: opened `269 ms`, `INVALID_QUERY`, close `1008` (`matchId required`).
+  - Non-existent `matchId` live-only: opened `255 ms`, `NOT_FOUND`, close `1008` (`match not found`).
+  - Non-existent `matchId` replay (`since=0`): opened `243 ms`, `NOT_FOUND`, close `1008`.
+  - Invalid `since=abc`: opened `240 ms`, `INVALID_QUERY`, close `1008` (`invalid since`).
+  - Immediate reconnect (`since=0`, non-existent): opened `278 ms`, `NOT_FOUND`, close `1008` (no stuck slot or 429/503).
+  - Existing `demo` match replay #1 (`?matchId=demo&since=0`): opened `278 ms`, received `replay_complete` (`replayedCount=0`, `lastSeq=0`), stayed open cleanly through 8s client timeout.
+  - Existing `demo` match replay #2 (`?matchId=demo&since=0`): opened `823 ms`, received `replay_complete` (`replayedCount=0`, `lastSeq=0`), stayed open cleanly through 8s client timeout.
+- Remaining probe blocker: `demo` has `lastSeq=0` with `DEMO_SIMULATOR_ENABLED=false` and no admin account seeded, so live ball emission, `replayedCount > 0` gap-free reconnect, 50-client fan-out, and multi-instance Redis fan-out remain unverified without authorizing a simulator/admin/test match.
+- Railway PostgreSQL backups read-only check: `Postgres` (`02d837ca-336f-4494-976b-8958ce8aa235`) has `0` backups, `Backup schedules: none`, `Point-in-time recovery: not enabled`, volume `500 MB` (`105.3 MB` used, `8.6 MB` data + `33.6 MB` WAL). Docs: incremental copy-on-write volume backups are billed at the same rate as volumes (`$0.15/GB-month`, ~`$0.00000347/GB-min`); default daily/weekly/monthly schedules (6d/27d/89d retention) are auto-enabled only on Pro/Enterprise workspaces (Trial/Free start with none; Trial remains `$5.00` credits, `$0.04` used, `$0.00` billed, no card/upgrade).
+- Vercel SSO re-check (`krikbuzz`, `prj_tbmAN5HrMRYUIjpFqK7J17jpDUX6`): `ssoProtection.enabled=true` (`all_except_custom_domains`), `passwordProtection.enabled=false`, latest production deployment `dpl_A5NXssnig2ejqitNLKrGUFQReyFr` (`READY`).
+- Files modified: `log.md`. No cloud mutations performed.
+
+## 2026-12-25 17:34:38 +05:30 - Senior DevOps Engineer
+- Verified live WSS ball fan-out, 50 simultaneous readers, and gap-free reconnect replay on Railway staging (`krikbuzz-api-staging`, `demo` match only; verified in `demoSimulator.ts` that `startDemoSimulatorLoop` only ticks `matchId: "demo"`).
+- Temporarily set `DEMO_SIMULATOR_ENABLED=true` and `DEMO_TICK_MS=2500` (deployment `9a712c61-135e-4e70-9c7d-870d3dc2b49d`, no admin seed, no AI, no SportScore, no billing/backup/SSO changes).
+- 50-reader live fan-out probe (`wss://krikbuzz-api-staging-production.up.railway.app/ws?matchId=demo`, 11.5s window):
+  - `50/50` opened in `1409 ms` wall time (`min 816 ms`, `p50 969 ms`, `p95 1337 ms`, `max 1370 ms`, `avg 983.3 ms`); `0` errors, `0` unexpected closes.
+  - All `50/50` clients received all `5` balls (`seq 5–9`, `250/250` deliveries); `0` duplicates, `0` gaps.
+  - Fan-out spread across 50 clients per ball: `min 1 ms`, `p50 13 ms`, `p95 22 ms`, `max 22 ms`, `avg 11.2 ms`.
+  - Inter-ball intervals: `2347 ms`, `2557 ms`, `2603 ms`, `2484 ms` (target `2500 ms`).
+- Reconnect + gap-free replay probe: anchored at `seq 10`, disconnected `9000 ms`, reconnected with `?matchId=demo&since=10` (open `2861 ms`), replayed `[11, 12, 13, 14]` with `replay_complete` (`replayedCount=4`, `lastSeq=14`), then seamlessly received live `[15, 16]`; `0` gaps, `0` duplicates (`exactContiguousFromAnchor=true`).
+- Restored `DEMO_SIMULATOR_ENABLED=false` (redeploy `8edbeac5-3e73-4cb0-97eb-a6028b946830` `[SUCCESS]`, `asia-southeast1-eqsg3a`). Verified `GET /api/health` 200, `GET /api/ready` 200 (`database=ok`, `sportscore.enabled=false`), and `demo.lastSeq` held steady at `26` across a 6s check (`simulatorStopped=true`).
+- Unchanged: Railway `trial` plan (`$5.00` credits, `$0.04` used, `$0.00` billed), `0` backups, private DB/Redis, Vercel SSO `all_except_custom_domains`.
+- Still unverified: multi-instance Redis fan-out across 2+ API replicas, authenticated prediction retries/over-close races, sustained >50-client load, PG 18 opt-in DB tests, and live SportScore/AI flows.
+- Files modified: `log.md`.
+
+## 2026-12-25 19:18:17 +05:30 - Senior DevOps Engineer
+- Checked Railway `welcoming-stillness` (`production`) read-only after user reported adding shared variables (zero secret values printed, zero mutations made).
+- Confirmed **10 shared variables** exist in `production`: `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `AI_PROVIDER`, `GROQ_API_KEY`, `GROQ_MODEL`, `NVIDIA_API_KEY`, `NVIDIA_MODEL`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `STORAGE_DRIVER`.
+- Found gap: none of the new shared variables are linked to `krikbuzz-api-staging` yet (service still has only its original 15 variables, and no new deployment has run since `8edbeac5-3e73-4cb0-97eb-a6028b946830` at `17:33 IST`). Note that `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `AI_PROVIDER`, and `STORAGE_DRIVER` already exist on the service and would need to be replaced/updated with `${{shared.*}}` references to take effect.
+- Live API check: `GET /api/health` 200 (`{"status":"ok"}`), `GET /api/ready` 200 (`database=ok`, `sportscore.enabled=false`).
+- Files modified: `log.md`.
+
+## 2026-12-25 19:35:58 +05:30 - Senior DevOps Engineer
+- Checked CDN, DNS, TLS, caching, and CORS for `https://krikbuzz.devsidd.tech` (read-only, no changes made).
+- DNS: `krikbuzz.devsidd.tech` CNAMEs to `158ec2768ed15e83.vercel-dns-017.com` (`64.29.17.65`, `216.198.79.65`) via registrar nameservers `orderbox-dns.com` (not Cloudflare).
+- CDN & Edge: Served by **Vercel Edge Network** (`Server: Vercel`, PoP `bom1` Mumbai), `X-Vercel-Cache: HIT` (`Age: 7664s`) on both `/` (`1817 B`) and `/assets/index-C7Nc1RpO.js` (`473,181 B`). HTTP redirects `308` to HTTPS with HSTS `max-age=63072000`. Custom domain returns `200 OK` publicly (bypasses `all_except_custom_domains` SSO).
+- API Edge: Railway API (`krikbuzz-api-staging-production.up.railway.app`) served via `railway-hikari` (`sin1` Singapore).
+- Issues found:
+  1. `/assets/index-C7Nc1RpO.js` sends `Cache-Control: public, max-age=0, must-revalidate` instead of `public, max-age=31536000, immutable` (edge caches it, but browsers revalidate every reload).
+  2. **CORS mismatch:** Request with `Origin: https://krikbuzz.devsidd.tech` to Railway API returned no `Access-Control-Allow-Origin` header because `CORS_ORIGIN` on Railway is still `https://krikbuzz-gamma-eight.vercel.app`. Browser API calls from the custom domain will be blocked until updated.
+- Files modified: `log.md`.
+
+## 2026-12-25 19:45:56 +05:30 - Senior DevOps Engineer
+- Re-checked Railway `welcoming-stillness` (`production`) shared variables read-only (names and status only, zero secret values read or printed, zero mutations).
+- Result: **Not linked / not active yet.** All 10 shared variables remain at the environment level (`ADMIN_EMAIL`, `ADMIN_PASSWORD`, `AI_PROVIDER`, `GROQ_API_KEY`, `GROQ_MODEL`, `NVIDIA_API_KEY`, `NVIDIA_MODEL`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `STORAGE_DRIVER`), while `krikbuzz-api-staging` still has only its original 15 service variables and no new deployment since `8edbeac5-3e73-4cb0-97eb-a6028b946830` (`17:33 IST`).
+- Live API check: `GET /api/health` 200 (`{"status":"ok"}`), `GET /api/ready` 200 (`database=ok`, `sportscore.enabled=false`).
+- Files modified: `log.md`.
+
+- 2026-12-25 20:44:00 +05:30 | Chief of Staff | Reviewed user Railway Shared Variables screenshot. Files modified: log.md. Output: ten shared variables visible in production; SHARE controls and warning icons align with prior read-only service check that krikbuzz-api-staging has not linked them. Secret values remained masked. No cloud settings changed.
+
+## 2026-12-25 21:42:57 +05:30 - Senior DevOps Engineer
+- Tested presence of all 10 Railway `production` shared variables across both environment scope and `krikbuzz-api-staging` service scope (names/presence only; zero secret values read, printed, or changed).
+- Result: All 10 exist at the `production` shared-variable scope; **0 of the 6 AI key/model vars** (`GROQ_API_KEY`, `GROQ_MODEL`, `NVIDIA_API_KEY`, `NVIDIA_MODEL`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`) are present on `krikbuzz-api-staging`. The remaining 4 (`ADMIN_EMAIL`, `ADMIN_PASSWORD`, `AI_PROVIDER`, `STORAGE_DRIVER`) exist directly as service-level variables on `krikbuzz-api-staging` (which override shared variables in Railway).
+- No new deployment has run since `8edbeac5-3e73-4cb0-97eb-a6028b946830` (`17:33 IST`).
+- Live non-mutating check: `GET /api/health` 200 (`{"status":"ok"}`), `GET /api/ready` 200 (`database=ok`, `sportscore.enabled=false`), `POST /api/matches/demo/ask` 200 (`"Bengaluru XI are 40/0 in 4.1 overs (CRR 9.6)."`, `grounded=true`, `asOfSeq=26`, consistent with `AI_PROVIDER=none`).
+- Files modified: `log.md`.
+
+## 2026-12-25 21:53:33 +05:30 - Senior DevOps Engineer
+- Linked all 10 `production` shared variables to `krikbuzz-api-staging` using `${{shared.*}}` reference syntax per user request (zero secret values read, printed, or exposed): `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `AI_PROVIDER`, `GROQ_API_KEY`, `GROQ_MODEL`, `NVIDIA_API_KEY`, `NVIDIA_MODEL`, `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, `STORAGE_DRIVER`.
+- Verified `krikbuzz-api-staging` now lists **21 variables** (all 10 shared refs + 11 existing service vars).
+- Auto-redeploy `d77a7bd1-5763-440e-bbbe-fef4ab177416` reached **`SUCCESS`** in `asia-southeast1-eqsg3a`.
+- Live checks on new deployment: `GET /api/health` 200 (`{"status":"ok"}`), `GET /api/ready` 200 (`database=ok`, `sportscore.enabled=false`).
+- Note: reminded user that secret values were not inspected; if any shared key or `ADMIN_PASSWORD` is still an earlier exposed value, rotating it in Railway Shared Variables will propagate automatically via the references.
+- Files modified: `log.md`.
+
+## 2026-12-25 21:58:25 +05:30 - QA Tester (agent-e458d764-01b7-4e3a-8916-d591df4148ae)
+- **Summary**: Read-only end-to-end production check of `https://krikbuzz.devsidd.tech` and `https://krikbuzz-api-staging-production.up.railway.app` after Railway shared variables were linked. No mutations, no secrets read or printed, no deploys.
+- **Verdict**: **FAIL** - The frontend loads cleanly and the Railway API is healthy, but **browser API calls from `https://krikbuzz.devsidd.tech` are blocked by CORS**, so login, signup, and data loading cannot work on the custom domain yet.
+- **Evidence**:
+  - `https://krikbuzz.devsidd.tech` loaded cleanly in browser with no Vercel SSO wall (Krikbuzz Live login screen).
+  - In-browser `fetch` from `https://krikbuzz.devsidd.tech` to `/api/health`, `/api/ready`, and `/api/matches` all failed with `TypeError: Failed to fetch`.
+  - Server-side header check: `Origin: https://krikbuzz.devsidd.tech` returned **no** `Access-Control-Allow-Origin` header; `Origin: https://krikbuzz-gamma-eight.vercel.app` returned `Access-Control-Allow-Origin: https://krikbuzz-gamma-eight.vercel.app`.
+  - Direct API checks: `GET /api/health` HTTP 200 (`{"status":"ok"}`); `GET /api/ready` HTTP 200 (`database=ok`, `sportscore.enabled=false`, `0/8000`); `GET /api/matches` HTTP 200 (1 idle demo match); `POST /api/matches/demo/ask` HTTP 200 (`"No deliveries have been recorded in this match cycle yet."`, `grounded: false`, `asOfSeq: 0` — AI keys were not directly exercised because `demo` match has no balls yet).
+- **Screenshot**: `C:\Users\Sid\OpenBot\Agents\agent-e458d764-01b7-4e3a-8916-d591df4148ae\browser-screenshots\screenshot-2026-12-25T16-28-03-493Z-1fbcf53d.png`.
+
+## 2026-12-25 22:05:13 +05:30 - Senior DevOps Engineer
+- Confirmed in `backend/api/src/app.ts` that `CORS_ORIGIN` parses a comma-separated allowlist.
+- Updated `CORS_ORIGIN` on Railway `krikbuzz-api-staging` (`production`) to `https://krikbuzz.devsidd.tech,https://krikbuzz-gamma-eight.vercel.app` (preserving both custom domain and default Vercel domain, no wildcard `*`).
+- Redeploy `3062a889-02ed-4e90-aea5-452e1286b8a8` reached **`SUCCESS`** in `asia-southeast1-eqsg3a`.
+- Verified live CORS headers & readiness:
+  - `Origin: https://krikbuzz.devsidd.tech` -> `200`, `Access-Control-Allow-Origin: https://krikbuzz.devsidd.tech`
+  - `Origin: https://krikbuzz-gamma-eight.vercel.app` -> `200`, `Access-Control-Allow-Origin: https://krikbuzz-gamma-eight.vercel.app`
+  - `Origin: https://evil.example.com` -> `200`, no `Access-Control-Allow-Origin` header (blocked)
+  - `GET /api/ready` -> `200` (`database=ok`, `sportscore.enabled=false`, `0/8000`)
+- Files modified: `log.md`.
+
+## 2026-12-25 22:12:40 +05:30 - QA Tester (agent-e458d764-01b7-4e3a-8916-d591df4148ae)
+- **Summary**: Independent read-only production QA of frontend -> Railway API -> PostgreSQL (+ WSS) across both `https://krikbuzz.devsidd.tech` and `https://krikbuzz-gamma-eight.vercel.app` after Railway `CORS_ORIGIN` update. No user accounts created, no data mutations, no paid AI calls, no secrets read/printed.
+- **Verdict**: **PASS (transport, CORS, DB-read, and WSS links)** — All unauthenticated frontend -> API -> PostgreSQL and WebSocket handshake links pass on both origins while unknown origins remain blocked. Authenticated match-card UI rendering was not exercised because both `/` and `/matches` require fan sign-in.
+- **Evidence**:
+  - Direct API: `GET /api/health` HTTP 200 (`{"status":"ok"}`); `GET /api/ready` HTTP 200 (`status=ready`, `database=ok`, `sportscore.enabled=false`, `0/8000`); `GET /api/matches` HTTP 200 (1 match: `demo` / `Bengaluru XI vs Mumbai XI`, `0/0`, `0.0 ov`, `lastSeq: 0`).
+  - CORS & preflight: `https://krikbuzz.devsidd.tech` (`GET 200` / `OPTIONS 204`, exact ACAO match); `https://krikbuzz-gamma-eight.vercel.app` (`GET 200` / `OPTIONS 204`, exact ACAO match); `https://evil.example.com` (`GET 200`, empty ACAO — blocked).
+  - Real browser (`https://krikbuzz.devsidd.tech`): loaded cleanly with zero console errors; in-browser `fetch` returned 200 on `/api/health`, `/api/ready`, and `/api/matches` matching direct API payload; `wss://krikbuzz-api-staging-production.up.railway.app/ws?matchId=demo` opened cleanly in `1988 ms` (0 frames while idle).
+  - Real browser (`https://krikbuzz-gamma-eight.vercel.app`): loaded cleanly with zero console errors; in-browser `fetch` returned 200 on `/api/health`, `/api/ready`, and `/api/matches` matching direct API payload; WSS opened cleanly in `1755 ms` (0 frames while idle).
+  - Gap: Unauthenticated `/matches` redirects/gates to the sign-in screen, so authenticated UI card rendering, login/signup write path, live ball delivery, AI Q&A with real model keys, and SportScore (disabled in prod) remain unchecked.
+- **Screenshots**: `C:\Users\Sid\OpenBot\Agents\agent-e458d764-01b7-4e3a-8916-d591df4148ae\browser-screenshots\screenshot-2026-12-25T16-41-26-469Z-042964f1.png`, `C:\Users\Sid\OpenBot\Agents\agent-e458d764-01b7-4e3a-8916-d591df4148ae\browser-screenshots\screenshot-2026-12-25T16-41-27-055Z-deb63322.png`.
+
+## 2026-12-25 22:34:54 +05:30 - QA Tester (agent-e458d764-01b7-4e3a-8916-d591df4148ae)
+- **Summary**: Dedicated authenticated production QA pass on `https://krikbuzz.devsidd.tech` using a clearly labeled disposable fan test account (`QA Test Bot` / `qa-test-20261225-2228@example.com`, random password never printed or stored).
+- **Verdict**: **PASS on Auth, Logged-in Screens, Mobile Layout, Chat Persistence, and Prediction Submit/Duplicate/Persistence; BLOCKED/NOT TESTED on Live Multi-Instance, Providers, Over-Close/Settlement, and Recovery**.
+- **Passed**:
+  - **Authentication**: Sign up (`QA Test Bot`), logout, re-login, session refresh (full reload to `/predictions` stayed signed in), and expired/invalid JWT handling (corrupted `kb-auth-token` triggered `GET /api/auth/me` `401` and returned cleanly to `Log in to Krikbuzz`).
+  - **Logged-in screens**: Match centre (`Live`, `Scorecard`, `Playing XI`), `/matches` (`Bengaluru XI vs Mumbai XI` card), `/predictions`, `/chat` (`[QA Test] Smoke check message` persisted across route changes), `/account` (`Role: fan`, `Ball simulator` properly gated `Admin only`).
+  - **Mobile layout**: `360x812` on `/chat` had zero horizontal overflow (`scrollWidth === clientWidth === 360`) and clean 5-column bottom nav.
+  - **Predictions (PostgreSQL write & duplicate check)**: Submitted `Inn 1 Ov 1: 6-10`, confirmed UI locked & persisted across full page reload (`1 fan pick`, `100%`). Duplicate API retries for both same (`6-10`) and different (`0-5`) buckets returned `409 CONFLICT` (`"Only one prediction per over is allowed."`).
+- **Test Data Left (clearly labeled, no self-delete in UI)**:
+  - Fan account: `QA Test Bot` / `qa-test-20261225-2228@example.com`
+  - 1 open prediction: `demo`, `cycle: 1`, `innings: 1`, `over: 1`, `bucket: "6-10"`
+  - 1 chat message: `[QA Test] Smoke check message`
+- **Not Tested / Blocked (requires DevOps or prod config)**:
+  - Over-close race, settlement, and leaderboard standings (`demo` match is idle at `lastSeq: 0`, `DEMO_SIMULATOR_ENABLED=false`).
+  - Redis pub/sub fan-out across 2 API instances (only 1 Railway replica exists).
+  - Live AI Q&A with newly linked Railway keys (no deliveries in `demo` yet; ephemeral Q&A cleared on route change while loading).
+  - SportScore fixtures/freshness/attribution in prod (`sportscore.enabled: false`; deployed frontend shows pre-SportScore nav without `Real matches`).
+  - Direct PostgreSQL 18 tests, backup/restore drill (no scheduled backups on trial tier), rollback/monitoring checks.
+- **Screenshots**: `screenshot-2026-12-25T16-59-07-847Z-eb325f3e.png`, `screenshot-2026-12-25T17-01-03-167Z-ba5d2b3c.png`, `screenshot-2026-12-25T17-01-18-160Z-31fdd344.png`, `screenshot-2026-12-25T17-02-28-867Z-3c852fe3.png`, `screenshot-2026-12-25T17-02-45-433Z-dab4434e.png`.
+
+## 2026-12-25 23:14:43 +05:30 - Senior DevOps Engineer
+- Audited GitHub/local/Vercel/Railway sync status (no commits, no pushes, no secret reads or changes, no staged mutations left).
+- Exact commit SHAs:
+  - GitHub `DevSidd2006/krikbuzz` `master`: `f1cf8018d031a03e1d10c3f7854bfc8f0b579efb` (`modified UI/UX and`).
+  - Local `C:\Users\Sid\krikbuzz` HEAD: `f1cf8018d031a03e1d10c3f7854bfc8f0b579efb` (uncommitted only: `docs/deployment.md`, `infra/scripts/validate-infra.ps1`, `log.md`, `infra/railway/`).
+  - Vercel `krikbuzz` (`dpl_A5NXssnig2ejqitNLKrGUFQReyFr`, `READY`): `githubCommitSha: f1cf8018d031a03e1d10c3f7854bfc8f0b579efb`, `githubCommitRef: master` (auto-sync connected, kept as-is).
+  - Railway `krikbuzz-api-staging` (`01fe4c9c-c915-427e-8bc3-c079eaaa2377`, `SUCCESS`, `2026-12-25T16:37:49Z`, `asia-southeast1-eqsg3a`): **no GitHub repo connected** (`rootDirectory: ""`, `dockerfilePath: "Dockerfile"`, running from earlier archive upload of `f1cf801`).
+- Attempted safe staged source connect (`staged: true`, `repo: DevSidd2006/krikbuzz`, `branch: master`). Blocked with exact Railway error: **`No GitHub account linked. Please connect a GitHub account to perform this action.`** Verified `Nothing is staged in production` afterward.
+- Health check: `https://krikbuzz-api-staging-production.up.railway.app` -> `HEALTH 200`, `READY 200` (`database=ok`, `sportscore.enabled=false`, `0/8000`). Note: newly listed custom domain `https://krikbuzz-api.devsidd.tech` returned `fetch failed` (DNS/TLS not yet verified working).
+- Files modified: `log.md`.
+
+- 2026-12-25 23:39:31 +05:30 | Chief of Staff: Built backend/api Docker image from f1cf801 and pushed sidd1969/krikbuzz-api:f1cf801 and :latest (digest sha256:a29cb9efa289ed896ff58ed496af4c16450e8ec1fa428893cc2ed0f958890feb); connected Railway krikbuzz-api-staging to pinned Docker Hub image. Files modified: log.md. Verification: Railway deployment 734acc76 SUCCESS, image digest matches; /api/health 200 and /api/ready 200 with database ok. No GitHub changes.
+
+- 2026-12-25 23:44:22 +05:30 | Senior DevOps Engineer | Checked Railway krikbuzz-api-staging after user switched image to :latest. Change (patch aaeeccb6-9473-4fa9-875e-050ffd5271a0: sidd1969/krikbuzz-api:f1cf801 -> :latest) is STAGED, not yet deployed; active deployment 734acc76 still runs :f1cf801. Verified live API /api/health 200 and /api/ready 200 (database=ok, sportscore.enabled=false). Files modified: log.md. No cloud deploy triggered yet (awaiting confirmation).
+
+
+- 2026-12-25 23:47:19 +05:30 | Chief of Staff: Confirmed Railway live API deployment remains pinned to sidd1969/krikbuzz-api:f1cf801 with SUCCESS status; /api/ready returned 200. Files modified: log.md. Staged-change status was not checked; no deployment or source change made.
+
+- 2026-12-25 23:49:53 +05:30 | Chief of Staff: Compared original docs/info.md and docs/round2.md requirements with current code documents, local QA evidence, and live deployment reports. Files modified: log.md. Key output: mandatory live demo is disabled; production 50-client/replay, prediction settlement, real AI behavior, and full accessibility remain unverified; Docker image API is healthy. No application or cloud changes.
+- 2026-12-25 23:50:48 +05:30 | Security Engineer (agent-9cc855ce-41e6-4ebc-ad47-10a40d9ecfe8) | Verified 'No secrets in the repo or its history' claim for C:/Users/Sid/krikbuzz | Files modified: log.md | Result: PASS - scanned all 7 commits across all branches plus full working tree; only placeholders, localhost dev credentials (postgres:postgres, krikbuzz-local-test), CI dummy secrets, truncated JWT doc examples, and test fixture 'nvapi-test-key' found. Real backend/api/.env is gitignored and was never committed; no deleted files in history. Caveat: log.md notes provider keys were previously exposed outside the repo and should still be rotated.
+- 2026-12-25 23:55:20 +05:30 | Chief of Staff | Reviewed complete Krikbuzz repository: 251 tracked files, 7 commits, backend/frontend scripts, production dependency audits, secret patterns across all commits, deployment and Railway docs. Files modified: log.md only. Verification: backend typecheck/build PASS, 100 tests passed and 2 PostgreSQL opt-in skipped, production npm audits 0 vulnerabilities, frontend typecheck and 16/16 contrast PASS. Frontend verify/build blocked by esbuild Windows temp Access denied (including isolated temp retry); infra validation blocked by local PowerShell script-signing policy. No known live key pattern or real .env path found in Git history. Found stale deployment docs versus current logged Railway staging state; existing uncommitted docs/infra changes left untouched.
+
+- 2026-12-26 00:03:00 +05:30 | Backend Developer (agent-476d76e1-396f-4c0a-a9e0-5f470f5ac460) | Investigated 401 Unauthorized on POST /api/auth/login for krikbuzz-api-staging. Root cause: Railway krikbuzz-api-staging is running with storage=memory (verified in startup log of deployment 734acc76 at 2026-12-25 18:08:32Z: "storage=memory, redis=true"), even though Postgres and DATABASE_URL exist. Redeploying wiped all in-memory user accounts. Auth code (signup/login email lowercasing and scrypt hashing) is consistent. Also noted MemoryStore.healthCheck() always returns true (so /api/ready reports database: "ok") and GET /api/auth/me falls back to JWT claims if the user is missing from the store. Files modified: log.md. No code or Railway config changes made; awaiting user confirmation to switch STORAGE_DRIVER=postgres and redeploy.
+- 2026-12-26 00:03:50 +05:30 | Backend Developer (agent-476d76e1-396f-4c0a-a9e0-5f470f5ac460) | Verified POST /api/auth/login for demo@gmail.com on krikbuzz-api-staging returned 401 Unauthorized (password not logged). Confirmed the account is absent from the active in-memory store after the 23:38 IST redeploy. Files modified: log.md. Awaiting confirmation to switch STORAGE_DRIVER=postgres and redeploy.
+- 2026-12-26 00:06:40 +05:30 | Backend Developer (agent-476d76e1-396f-4c0a-a9e0-5f470f5ac460) | Switched Railway krikbuzz-api-staging STORAGE_DRIVER to postgres (no other staged changes existed) and redeployed. Deployment 9f778e42-353b-4838-81e6-e0ed22620b68 reached SUCCESS in asia-southeast1-eqsg3a. Verified startup log: "storage=postgres, redis=true", GET /api/ready 200 (database: ok), and POST /api/auth/login for demo@gmail.com now returns 200 OK (role=fan; existing account was already saved in Postgres). Files modified: log.md.
+
+- 2026-12-26 00:08:04 +05:30 | Senior DevOps Engineer | Started stopped local Docker services (krikbuzz-local-postgres on 127.0.0.1:55432, krikbuzz-local-redis on 127.0.0.1:56379) and verified all Krikbuzz local and Railway services are running. Local API (port 4000): smoke check PASS (/api/health 200, /api/ready 200, sportscore 8/8000). Local Web (ports 5173, 5174, 5175): HTTP 200, proxy /api/health 200 on 5173. Railway production (welcoming-stillness): krikbuzz-api-staging, Postgres, and Redis all SUCCESS. Note: backend/api/.env still has STORAGE_DRIVER=memory (left untouched). Files modified: log.md.
+- 2026-12-26 00:11:24 +05:30 | Chief of Staff | Checked Krikbuzz AI on Railway staging. Service AI_PROVIDER=groq; POST /api/matches/demo/ask returned HTTP 200 with a grounded, match-specific answer (Bengaluru XI run rate 9.6 versus Mumbai XI not yet batting, asOfSeq 26). Recent [ai] fallback logs: none. | Files modified: log.md | Verification: live AI Q&A passed; commentary, summaries, and failover not tested.
+- 2026-12-26 00:22:13 +05:30 | Chief of Staff | Reviewed current Krikbuzz release state and prioritized next steps after live AI Q&A passed. | Files modified: log.md | Verification: repository status and recent production QA/deployment records reviewed; recommended backup and recovery, live match flow verification, and release sync. No deployment or app change.
+
+- 2026-12-26 00:27:47 +05:30 | Senior DevOps Engineer | Production data protection and release cleanup for Krikbuzz. (1) Railway backups: confirmed workspace is on trial plan ($5.00 credits, $0.06 used, $0.00 billed, projected $0.07); Railway manual backups and backup schedules (DAILY/WEEKLY/MONTHLY) are Pro-only features, PITR is disabled, and Postgres has no public TCP proxy, so no live Railway backup was enabled to avoid a new paid commitment. (2) Isolated restore drill: ran pg_dump -Fc -> pg_restore into isolated DB krikbuzz_restore_drill on krikbuzz-local-postgres (180.3K dump), verified exact row-count match across all 8 tables (balls 2662, chat_messages 17, innings_summaries 20, matches 1, predictions 12, push_subscriptions 0, schema_migrations 1, users 24), then dropped the drill DB and deleted the dump (note: local drill only, not a backup of live Railway Postgres). (3) Immutable image release: confirmed production has NO staged changes left (previous staged :latest change is gone) and krikbuzz-api-staging runs pinned immutable image sidd1969/krikbuzz-api:f1cf801 (deployment 9f778e42-353b-4838-81e6-e0ed22620b68 SUCCESS, asia-southeast1-eqsg3a, 1 replica). Live checks: https://krikbuzz-api-staging-production.up.railway.app/api/health 200 and /api/ready 200 (database=ok, sportscore.enabled=false). Custom domain krikbuzz-api.devsidd.tech still fails TLS (CERTIFICATE_STATUS_TYPE_VALIDATING_OWNERSHIP, waiting on _railway-verify TXT). (4) Updated docs/deployment.md to match live Vercel + Railway state, backup plan limit, and current release blockers. Files modified: docs/deployment.md, log.md.
+
+- 2026-12-26 00:28:05 +05:30 | QA Tester (agent-e458d764-01b7-4e3a-8916-d591df4148ae) | Live complete-match QA check on Railway krikbuzz-api-staging (https://krikbuzz-api-staging-production.up.railway.app). Verdict: BLOCKED (DEMO_SIMULATOR_ENABLED=false; CoS waiting for DevOps image pin before enabling). Verified: GET /api/health 200, GET /api/ready 200 (database: ok, sportscore.enabled: false), static WebSocket replay (?matchId=demo&since=20 replayed seq 21-26 in order with replay_complete replayedCount=6, lastSeq=26), live frontend https://krikbuzz.devsidd.tech/ renders Krikbuzz Live sign-in page (screenshot captured). Findings: demo match frozen at lastSeq=26 (4.1 overs, 40/0, last ball 2026-12-25T12:03:57.000Z); all 26/26 existing balls match deterministic fallback commentary templates (0 non-template LLM lines); over 6 open for predictions (totalPicks=1, locks on 5.1) with empty leaderboard. Blocked pending simulator enable: new live balls, live AI ball commentary, prediction lock/settlement, and live-advancing WebSocket disconnect/reconnect replay. Files modified: log.md (plus scratch ws_replay_check.mjs and screenshot outside repo).
+- 2026-12-26 00:29:32 +05:30 | Chief of Staff | Enabled DEMO_SIMULATOR_ENABLED=true on Railway krikbuzz-api-staging after immutable image pin was verified, triggering a redeploy for live match QA. | Files modified: log.md | Verification: variable readback true; /api/matches/demo advanced from lastSeq 26 to 35. QA continuation assigned for AI commentary, prediction settlement, and live reconnect replay.
+
+- 2026-12-26 00:30:55 +05:30 | QA Tester (agent-e458d764-01b7-4e3a-8916-d591df4148ae) | Completed live complete-match verification on Railway krikbuzz-api-staging with DEMO_SIMULATOR_ENABLED=true. Verdict: PASS. Evidence: (1) Health/readiness 200 (database: ok, sportscore.enabled: false); (2) Live balls advanced seq 26 -> 55 -> 69; (3) Fresh AI commentary on 43/43 balls since seq 26: 37/43 (86%) non-template LLM lines, 6/43 (14%) deterministic fallback (e.g. wicket seq 64 safe fallback); (4) Prediction lock/settlement with labeled account qa-verify-1798225221228@krikbuzz.test: over 11 pick 6-10 created 201 (open), WS prediction_update locked at 19:00:27.660Z, settled at 19:00:40.384Z (actualRuns=4, actualBucket=0-5, points=3), leaderboard rank 2 with 3 points; (5) Live WS reconnect replay: disconnected at seq 57, reconnected after 9s with ?since=57, replayed [58,59,60] with zero gaps/duplicates, replay_complete (replayedCount=3, lastSeq=60), then live ball seq 61 received after replay. Files modified: log.md (plus scratch verify_live_match.mjs outside repo). Note: 2-innings completion and innings-summary generation not waited out.
+- 2026-12-26 00:38:52 +05:30 | Chief of Staff | Created off-platform Railway PostgreSQL backup workflow through private SSH, saved two Windows DPAPI-encrypted live archives, verified one by restoring into isolated PostgreSQL 18 (balls=134, matches=1, predictions=2, users=3), and enabled daily 03:00 IST OpenBot backup routine. Integrated QA PASS for live balls, AI commentary, prediction settlement, and WebSocket reconnect replay. | Files created/modified: backup-krikbuzz-postgres.ps1 in agent workspace; encrypted archives in OpenBot Shared/Krikbuzz/backups; docs/deployment.md; log.md | Verification: backup script test passed, restore PASS, Railway /api/ready 200, simulator true; Railway managed backups/PITR still unavailable on trial plan.
+- 2026-12-26 00:43:54 +05:30 | Chief of Staff | Checked next Krikbuzz release priority after live QA. | Files modified: log.md | Verification: live demo has advanced to cycle 2, lastSeq 372; completed cycle 1 has two innings summaries, both source=llm. Recommended credential rotation and recovery hardening next; no cloud change made.
+
+- 2026-12-26 00:46:49 +05:30 | Chief of Staff: Checked organizer brief in docs/round2.md and docs/info.md for app availability and evaluation process. Files modified: log.md. Confirmed deadline 27 Dec 2026 23:59 IST, live-link tests and 20-minute AI code walkthrough; no specified post-deadline shutdown date. No app or cloud changes.
+
+- 2026-12-26 00:48:06 +05:30 | Chief of Staff: Explained the organizer's 20-minute AI code walkthrough from docs/round2.md and docs/info.md. Files modified: log.md. Key output: live-link test followed by code/design questions on replay, grounded AI stats, and 100,000-fan scaling; exact interview format not specified.
