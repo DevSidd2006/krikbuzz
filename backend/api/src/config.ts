@@ -28,7 +28,15 @@ const EnvSchema = z.object({
   OPENROUTER_API_KEY: z.string().optional(),
   OPENROUTER_MODEL: z.string().default("nvidia/nemotron-3.5-lightning:free"),
   NVIDIA_API_KEY: z.string().optional(),
-  NVIDIA_MODEL: z.string().default("nvidia/nemotron-3.5-lightning-30b-a3b")
+  NVIDIA_MODEL: z.string().default("nvidia/nemotron-3.5-lightning-30b-a3b"),
+  SPORTSCORE_ENABLED: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
+  SPORTSCORE_TIMEOUT_MS: z.coerce.number().int().min(500).max(15000).default(5000),
+  SPORTSCORE_CACHE_TTL_MS: z.coerce.number().int().min(1000).max(300000).default(60000),
+  SPORTSCORE_MAX_DETAIL_CACHE: z.coerce.number().int().min(10).max(500).default(100),
+  SPORTSCORE_MAX_REQUESTS_PER_DAY: z.coerce.number().int().min(10).max(20000).default(8000)
 });
 
 export interface AppConfig {
@@ -54,6 +62,11 @@ export interface AppConfig {
   openrouterModel: string;
   nvidiaApiKey: string | null;
   nvidiaModel: string;
+  sportScoreEnabled: boolean;
+  sportScoreTimeoutMs: number;
+  sportScoreCacheTtlMs: number;
+  sportScoreMaxDetailCache: number;
+  sportScoreMaxRequestsPerDay: number;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
@@ -101,6 +114,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     openrouterApiKey: parsed.OPENROUTER_API_KEY?.trim() || null,
     openrouterModel: parsed.OPENROUTER_MODEL,
     nvidiaApiKey: parsed.NVIDIA_API_KEY?.trim() || null,
-    nvidiaModel: parsed.NVIDIA_MODEL
+    nvidiaModel: parsed.NVIDIA_MODEL,
+    sportScoreEnabled: parsed.SPORTSCORE_ENABLED,
+    sportScoreTimeoutMs: parsed.SPORTSCORE_TIMEOUT_MS,
+    sportScoreCacheTtlMs: parsed.SPORTSCORE_CACHE_TTL_MS,
+    sportScoreMaxDetailCache: parsed.SPORTSCORE_MAX_DETAIL_CACHE,
+    sportScoreMaxRequestsPerDay: parsed.SPORTSCORE_MAX_REQUESTS_PER_DAY
   };
 }

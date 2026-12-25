@@ -17,6 +17,10 @@ const DEFAULT_LOGIN_LIMIT = 10;
 const DEFAULT_ME_LIMIT = 60;
 const MAX_FALLBACK_KEYS = 10_000;
 
+// Well-formed scrypt hash used to keep password verification timing uniform
+// when the email does not exist, so login cannot enumerate accounts by latency.
+const DUMMY_PASSWORD_HASH = `scrypt$${"0".repeat(32)}$${"0".repeat(128)}`;
+
 export interface AuthRateLimitOptions {
   signupLimit?: number;
   loginLimit?: number;
@@ -159,15 +163,8 @@ export function createAuthRouter(params: {
     asyncHandler(async (req, res) => {
       const body = parseSchema(LoginBodySchema, req.body);
       const stored = await store.findUserByEmail(body.email.toLowerCase());
-      if (!stored) {
-        throw new AppError({
-          status: 401,
-          code: "UNAUTHORIZED",
-          message: "Invalid email or password."
-        });
-      }
-      const valid = await verifyPassword(body.password, stored.passwordHash);
-      if (!valid) {
+      const valid = await verifyPassword(body.password, stored?.passwordHash ?? DUMMY_PASSWORD_HASH);
+      if (!stored || !valid) {
         throw new AppError({
           status: 401,
           code: "UNAUTHORIZED",

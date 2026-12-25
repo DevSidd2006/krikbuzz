@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { TeamFlag } from "../components/TeamFlag";
 import type { MatchListItem, MatchStatus } from "../lib/types";
 import { useMatch } from "../state/MatchContext";
@@ -109,11 +109,15 @@ export function MatchesPage() {
     <main id="main" className="page">
       <div className="page-head">
         <div>
-          <p className="eyebrow">Fixtures</p>
+          <p className="eyebrow">Cricket scores</p>
           <h1 className="page-title">Matches</h1>
           <p className="page-lede">
-            Browse upcoming, live, and completed fixtures. Select a match to open its live scoreboard, scorecard, and commentary.
+            Browse live, upcoming, and completed fixtures. Demo matches include ball-by-ball commentary and predictions.
           </p>
+          <nav className="feed-switch" aria-label="Score source">
+            <span aria-current="page">Demo simulator</span>
+            <Link to="/real-matches">Real scores</Link>
+          </nav>
         </div>
 
         <div className="filter-group" role="group" aria-label="Filter matches by status">

@@ -1,4 +1,5 @@
 import type { z } from "zod";
+import { buildRealMatchDetailPath } from "./realMatches";
 import {
   ApiErrorEnvelopeSchema,
   AskResponseSchema,
@@ -12,11 +13,14 @@ import {
   MatchesResponseSchema,
   MeResponseSchema,
   PredictionsResponseSchema,
+  RealMatchDetailResponseSchema,
+  RealMatchesResponseSchema,
   SummaryResponseSchema,
   type DismissalType,
   type ExtrasType,
   type LeaderboardScope,
-  type PredictionBucket
+  type PredictionBucket,
+  type RealMatchStatus
 } from "./types";
 
 const API_BASE = (import.meta.env.VITE_API_BASE as string | undefined)?.replace(/\/+$/, "") ?? "/api";
@@ -80,6 +84,9 @@ async function requestJson<S extends z.ZodTypeAny>(options: RequestOptions<S>): 
   const raw: unknown = await response.json().catch(() => null);
 
   if (!response.ok) {
+    if (response.status === 401) {
+      window.dispatchEvent(new Event("kb:auth-unauthorized"));
+    }
     const parsedErr = ApiErrorEnvelopeSchema.safeParse(raw);
     const retryHeader = response.headers.get("Retry-After");
     const retryAfter = retryHeader ? Number.parseInt(retryHeader, 10) : NaN;
@@ -221,6 +228,31 @@ export const api = {
     return requestJson({
       path: `/matches/${encodeURIComponent(matchId)}/summary`,
       schema: SummaryResponseSchema,
+      signal
+    });
+  },
+  getRealMatches(
+    params?: { limit?: number; status?: RealMatchStatus },
+    signal?: AbortSignal
+  ) {
+    const search = new URLSearchParams();
+    if (params?.limit !== undefined) {
+      search.set("limit", String(params.limit));
+    }
+    if (params?.status) {
+      search.set("status", params.status);
+    }
+    const qs = search.toString();
+    return requestJson({
+      path: `/real-matches${qs ? `?${qs}` : ""}`,
+      schema: RealMatchesResponseSchema,
+      signal
+    });
+  },
+  getRealMatch(id: string, startTime?: string | null, signal?: AbortSignal) {
+    return requestJson({
+      path: buildRealMatchDetailPath(id, startTime ?? null),
+      schema: RealMatchDetailResponseSchema,
       signal
     });
   },

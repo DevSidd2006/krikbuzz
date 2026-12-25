@@ -1,68 +1,18 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
+import { AuthForm } from "../components/AuthForm";
 import { PageIntro } from "../components/PageIntro";
 import { api, ApiClientError } from "../lib/api";
 import { useAuth } from "../state/AuthContext";
 import { useMatch } from "../state/MatchContext";
 
-type AuthMode = "login" | "signup";
-
 export function AccountPage() {
-  const { user, token, login, signup, logout } = useAuth();
+  const { user, token, logout } = useAuth();
   const { match, matches, balls, summaries, selectMatch, refreshAll } = useMatch();
   const latestBall = balls[0] ?? null;
 
-  const [mode, setMode] = useState<AuthMode>("login");
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [authError, setAuthError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
   const [simBusy, setSimBusy] = useState(false);
   const [simMessage, setSimMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
-
-  const loginTabRef = useRef<HTMLButtonElement | null>(null);
-  const signupTabRef = useRef<HTMLButtonElement | null>(null);
-
-  const selectMode = (next: AuthMode, focus = false) => {
-    setMode(next);
-    setAuthError(null);
-    if (focus) {
-      (next === "login" ? loginTabRef : signupTabRef).current?.focus();
-    }
-  };
-
-  const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-      e.preventDefault();
-      selectMode(mode === "login" ? "signup" : "login", true);
-    } else if (e.key === "Home") {
-      e.preventDefault();
-      selectMode("login", true);
-    } else if (e.key === "End") {
-      e.preventDefault();
-      selectMode("signup", true);
-    }
-  };
-
-  const handleAuth = async (e: FormEvent) => {
-    e.preventDefault();
-    setBusy(true);
-    setAuthError(null);
-    try {
-      if (mode === "login") {
-        await login(email.trim(), password);
-      } else {
-        await signup(name.trim(), email.trim(), password);
-      }
-      setPassword("");
-    } catch (err) {
-      setAuthError(err instanceof ApiClientError ? err.message : "Authentication failed.");
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const triggerSim = async (
     label: string,
@@ -151,109 +101,7 @@ export function AccountPage() {
                 </div>
               </>
             ) : (
-              <>
-                <div className="tab-strip" role="tablist" aria-label="Authentication mode">
-                  <button
-                    ref={loginTabRef}
-                    className="tab-btn"
-                    id="auth-tab-login"
-                    type="button"
-                    role="tab"
-                    aria-selected={mode === "login"}
-                    aria-controls="auth-panel"
-                    tabIndex={mode === "login" ? 0 : -1}
-                    onClick={() => selectMode("login")}
-                    onKeyDown={handleTabKeyDown}
-                  >
-                    Log in
-                  </button>
-                  <button
-                    ref={signupTabRef}
-                    className="tab-btn"
-                    id="auth-tab-signup"
-                    type="button"
-                    role="tab"
-                    aria-selected={mode === "signup"}
-                    aria-controls="auth-panel"
-                    tabIndex={mode === "signup" ? 0 : -1}
-                    onClick={() => selectMode("signup")}
-                    onKeyDown={handleTabKeyDown}
-                  >
-                    Sign up
-                  </button>
-                </div>
-
-                <div
-                  className="auth-panel stack"
-                  id="auth-panel"
-                  role="tabpanel"
-                  aria-labelledby={mode === "login" ? "auth-tab-login" : "auth-tab-signup"}
-                >
-                  {authError && (
-                    <div className="notice notice-red" role="alert">
-                      {authError}
-                    </div>
-                  )}
-
-                  <form className="stack" onSubmit={(e) => void handleAuth(e)}>
-                    {mode === "signup" && (
-                      <div className="field">
-                        <label htmlFor="fullName">Display name</label>
-                        <input
-                          className="input"
-                          id="fullName"
-                          name="name"
-                          type="text"
-                          autoComplete="nickname"
-                          required
-                          maxLength={60}
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
-                          placeholder="Shown in chat and leaderboard"
-                        />
-                      </div>
-                    )}
-
-                    <div className="field">
-                      <label htmlFor="email">Email</label>
-                      <input
-                        className="input"
-                        id="email"
-                        name="email"
-                        type="email"
-                        autoComplete="email"
-                        required
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="fan@example.com"
-                      />
-                    </div>
-
-                    <div className="field">
-                      <label htmlFor="password">Password</label>
-                      <input
-                        className="input"
-                        id="password"
-                        name="password"
-                        type="password"
-                        autoComplete={mode === "login" ? "current-password" : "new-password"}
-                        required
-                        minLength={mode === "signup" ? 8 : 1}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder={mode === "signup" ? "At least 8 characters" : "Your password"}
-                      />
-                      {mode === "signup" && (
-                        <p className="field-hint">Use at least 8 characters.</p>
-                      )}
-                    </div>
-
-                    <button className="btn btn-primary" type="submit" disabled={busy}>
-                      {busy ? "Please wait..." : mode === "login" ? "Log in" : "Create account"}
-                    </button>
-                  </form>
-                </div>
-              </>
+              <AuthForm />
             )}
           </div>
         </section>

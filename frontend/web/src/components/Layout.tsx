@@ -1,7 +1,9 @@
-import { NavLink, Outlet } from "react-router-dom";
+import { Link, NavLink, Outlet } from "react-router-dom";
+import { useAuth } from "../state/AuthContext";
 import { useMatch } from "../state/MatchContext";
 import { useTheme } from "../state/ThemeContext";
 import { KrikbuzzLogo } from "./KrikbuzzLogo";
+import { RollingNumber } from "./RollingNumber";
 
 function connectionBadge(state: ReturnType<typeof useMatch>["connection"]) {
   switch (state.kind) {
@@ -22,7 +24,7 @@ function connectionBadge(state: ReturnType<typeof useMatch>["connection"]) {
   }
 }
 
-function NavIcon({ name }: { name: "match" | "matches" | "predict" | "chat" | "account" }) {
+function NavIcon({ name }: { name: "match" | "matches" | "real" | "predict" | "chat" | "account" }) {
   return (
     <svg
       className="nav-icon"
@@ -41,6 +43,13 @@ function NavIcon({ name }: { name: "match" | "matches" | "predict" | "chat" | "a
           <rect x="3" y="5" width="18" height="4" rx="1" />
           <rect x="3" y="12" width="18" height="4" rx="1" />
           <path d="M3 19h12" />
+        </>
+      )}
+      {name === "real" && (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M3 12h18" />
+          <path d="M12 3a14 14 0 0 1 0 18 14 14 0 0 1 0-18Z" />
         </>
       )}
       {name === "predict" && (
@@ -88,73 +97,146 @@ function ThemeIcon({ dark }: { dark: boolean }) {
 
 export function Layout() {
   const { theme, toggleTheme } = useTheme();
-  const { connection, replayedBanner, dismissReplayBanner } = useMatch();
+  const { user } = useAuth();
+  const { matches, match, connection, replayedBanner, dismissReplayBanner } = useMatch();
   const badge = connectionBadge(connection);
   const nextTheme = theme === "dark" ? "light" : "dark";
+  const liveCount = matches.filter((m) => m.status === "live").length;
 
   return (
-    <>
+    <div className="app-shell">
       <a className="skip-link" href="#main">
         Skip to content
       </a>
 
-      <header className="topbar">
-        <div className="topbar-inner">
+      <aside className="sidebar" aria-label="Workspace navigation">
+        <div className="sidebar-brand">
           <NavLink className="brand" to="/" aria-label="Krikbuzz Live home">
             <KrikbuzzLogo className="brand-logo" />
           </NavLink>
+          <span className={badge.className} aria-live="polite">
+            {connection.kind === "live" && <span className="live-pulse" aria-hidden="true" />}
+            {badge.label}
+          </span>
+        </div>
 
-          <nav className="nav-links" aria-label="Main navigation">
-            <NavLink to="/" end>
-              Match centre
+        <nav className="sidebar-nav" aria-label="Main navigation">
+          <NavLink to="/" end className="sidebar-link">
+            <NavIcon name="match" />
+            <span>Match centre</span>
+          </NavLink>
+          <NavLink to="/matches" className="sidebar-link">
+            <NavIcon name="matches" />
+            <span>Matches</span>
+            {liveCount > 0 && <span className="sidebar-badge">{liveCount}</span>}
+          </NavLink>
+          <NavLink to="/predictions" className="sidebar-link">
+            <NavIcon name="predict" />
+            <span>Predictions</span>
+          </NavLink>
+          <NavLink to="/chat" className="sidebar-link">
+            <NavIcon name="chat" />
+            <span>Chat &amp; ask</span>
+          </NavLink>
+          <NavLink to="/account" className="sidebar-link">
+            <NavIcon name="account" />
+            <span>Account</span>
+          </NavLink>
+        </nav>
+
+        {match && (
+          <div className="sidebar-match" aria-label="Active match summary">
+            <div className="between">
+              <span className="sidebar-match-kicker">Active match</span>
+              <Link className="sidebar-match-switch" to="/matches">
+                Switch
+              </Link>
+            </div>
+            <div className="sidebar-match-title">{match.title}</div>
+            <div className="sidebar-match-score">
+              <strong>
+                <RollingNumber value={match.score.runs} />/<RollingNumber value={match.score.wickets} />
+              </strong>{" "}
+              <span>
+                (<RollingNumber value={match.score.overs} /> ov · Inn {match.currentInnings})
+              </span>
+            </div>
+          </div>
+        )}
+
+        <div className="sidebar-foot">
+          <Link to="/account" className="sidebar-user">
+            <span className="sidebar-avatar" aria-hidden="true">
+              {user ? user.name.slice(0, 1).toUpperCase() : "G"}
+            </span>
+            <span className="sidebar-user-meta">
+              <span className="sidebar-user-name">{user ? user.name : "Guest fan"}</span>
+              <span className="sidebar-user-sub">{user ? "Signed in" : "Sign in to pick"}</span>
+            </span>
+          </Link>
+          <button
+            className="theme-btn sidebar-theme-btn"
+            type="button"
+            onClick={toggleTheme}
+            aria-label={`Switch to ${nextTheme} theme`}
+            title={`Switch to ${nextTheme} theme`}
+          >
+            <ThemeIcon dark={theme === "dark"} />
+            <span aria-hidden="true">{theme === "dark" ? "Light" : "Dark"}</span>
+          </button>
+        </div>
+      </aside>
+
+      <div className="workspace">
+        <header className="topbar">
+          <div className="topbar-inner">
+            <NavLink className="brand" to="/" aria-label="Krikbuzz Live home">
+              <KrikbuzzLogo className="brand-logo" />
             </NavLink>
-            <NavLink to="/matches">Matches</NavLink>
-            <NavLink to="/predictions">Predictions</NavLink>
-            <NavLink to="/chat">Chat &amp; ask</NavLink>
-            <NavLink to="/account">Account</NavLink>
-          </nav>
 
-          <div className="topbar-actions">
-            <span className={badge.className} aria-live="polite">
-              {badge.label}
-            </span>
-            <button
-              className="theme-btn"
-              type="button"
-              onClick={toggleTheme}
-              aria-label={`Switch to ${nextTheme} theme`}
-              title={`Switch to ${nextTheme} theme`}
-            >
-              <ThemeIcon dark={theme === "dark"} />
-              <span aria-hidden="true">{theme === "dark" ? "Light" : "Dark"}</span>
-            </button>
+            <div className="topbar-actions">
+              <span className={badge.className} aria-live="polite">
+                {connection.kind === "live" && <span className="live-pulse" aria-hidden="true" />}
+                {badge.label}
+              </span>
+              <button
+                className="theme-btn"
+                type="button"
+                onClick={toggleTheme}
+                aria-label={`Switch to ${nextTheme} theme`}
+                title={`Switch to ${nextTheme} theme`}
+              >
+                <ThemeIcon dark={theme === "dark"} />
+                <span aria-hidden="true">{theme === "dark" ? "Light" : "Dark"}</span>
+              </button>
+            </div>
           </div>
-        </div>
-      </header>
+        </header>
 
-      {connection.kind === "reconnecting" && (
-        <div className="page banner-page">
-          <div className="notice notice-amber" role="status">
-            <strong>Reconnecting (attempt {connection.attempt}).</strong> Catching up from seq{" "}
-            {connection.lastSeq} in order before live updates resume.
+        {connection.kind === "reconnecting" && (
+          <div className="page banner-page">
+            <div className="notice notice-amber" role="status">
+              <strong>Reconnecting (attempt {connection.attempt}).</strong> Catching up from seq{" "}
+              {connection.lastSeq} in order before live updates resume.
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      {replayedBanner !== null && connection.kind === "live" && (
-        <div className="page banner-page">
-          <div className="notice notice-green between" role="status">
-            <span>
-              Caught up {replayedBanner} missed deliver{replayedBanner === 1 ? "y" : "ies"} in order.
-            </span>
-            <button className="btn btn-sm" type="button" onClick={dismissReplayBanner}>
-              Dismiss
-            </button>
+        {replayedBanner !== null && connection.kind === "live" && (
+          <div className="page banner-page">
+            <div className="notice notice-green between" role="status">
+              <span>
+                Caught up {replayedBanner} missed deliver{replayedBanner === 1 ? "y" : "ies"} in order.
+              </span>
+              <button className="btn btn-sm" type="button" onClick={dismissReplayBanner}>
+                Dismiss
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        )}
 
-      <Outlet />
+        <Outlet />
+      </div>
 
       <nav className="mobile-nav" aria-label="Primary mobile navigation">
         <NavLink to="/" end aria-label="Match centre">
@@ -178,6 +260,6 @@ export function Layout() {
           <span>Account</span>
         </NavLink>
       </nav>
-    </>
+    </div>
   );
 }

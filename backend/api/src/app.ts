@@ -9,8 +9,10 @@ import { createAuthRouter } from "./routes/auth.js";
 import { createChatRouter } from "./routes/chat.js";
 import { createHealthRouter } from "./routes/health.js";
 import { createMatchesRouter } from "./routes/matches.js";
+import { createSportScoreClient, type SportScoreClient } from "./providers/sportscore.js";
 import { createPredictionsRouter } from "./routes/predictions.js";
 import { createPushRouter } from "./routes/push.js";
+import { createRealMatchesRouter } from "./routes/realMatches.js";
 import type { ApiStore, RateLimiter, RealtimeBus } from "./store/types.js";
 
 export function createApp(deps: {
@@ -19,8 +21,18 @@ export function createApp(deps: {
   bus: RealtimeBus;
   rateLimiter: RateLimiter;
   aiProvider: AiProvider;
+  sportScoreClient?: SportScoreClient;
 }): express.Express {
   const { config, store, bus, rateLimiter, aiProvider } = deps;
+  const sportScoreClient =
+    deps.sportScoreClient ??
+    createSportScoreClient({
+      enabled: config.sportScoreEnabled,
+      timeoutMs: config.sportScoreTimeoutMs,
+      cacheTtlMs: config.sportScoreCacheTtlMs,
+      maxDetailCache: config.sportScoreMaxDetailCache,
+      maxRequestsPerDay: config.sportScoreMaxRequestsPerDay
+    });
   const app = express();
 
   app.set("trust proxy", config.trustProxyHops);
@@ -33,9 +45,10 @@ export function createApp(deps: {
   );
   app.use(express.json({ limit: "64kb" }));
 
-  app.use("/api", createHealthRouter(store));
+  app.use("/api", createHealthRouter(store, { sportScoreClient }));
   app.use("/api", createAuthRouter({ store, config, rateLimiter }));
   app.use("/api", createMatchesRouter({ store, bus, aiProvider, config }));
+  app.use("/api", createRealMatchesRouter({ sportScoreClient, rateLimiter }));
   app.use("/api", createPredictionsRouter({ store, config }));
   app.use("/api", createChatRouter({ store, bus, rateLimiter, aiProvider, config }));
   app.use("/api", createAskRouter({ store, rateLimiter, aiProvider, config }));

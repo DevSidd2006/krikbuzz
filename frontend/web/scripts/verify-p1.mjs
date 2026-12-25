@@ -362,6 +362,139 @@ try {
   assert.match(ctxSource, /scopePredictionsToMatch\(/, 'MatchContext must scope predictions to active match/cycle/innings');
   assert.match(ctxSource, /scopeSummariesToMatch\(/, 'MatchContext must scope summaries to active innings');
 
+  // 4. Real-matches QA fixes: detail startTime query, identity mismatch guard, statusText suppression, Postponed/all filters
+  const realMatchesMod = await importTs('src/lib/realMatches.ts');
+  const {
+    buildRealMatchDetailPath,
+    countRealMatchesByStatus,
+    filterRealMatches,
+    formatCacheSummary,
+    getAutoRefreshIntervalMs,
+    getSafeRealStatusText,
+    getVisibleRealFilters,
+    isRealDetailIdentityMatch,
+    shouldRefreshOnVisibilityReturn
+  } = realMatchesMod;
+
+  assert.equal(
+    buildRealMatchDetailPath('sportscore:australia-vs-new-zealand', '2026-12-25T23:30:00+00:00'),
+    '/real-matches/sportscore%3Aaustralia-vs-new-zealand?startTime=2026-12-25T23%3A30%3A00%2B00%3A00'
+  );
+  assert.equal(
+    buildRealMatchDetailPath('sportscore:demo', null),
+    '/real-matches/sportscore%3Ademo'
+  );
+
+  // Slug collision guard rejects mismatched startTime (Dec 26 upcoming vs Dec 17 completed)
+  assert.equal(
+    isRealDetailIdentityMatch(
+      { slug: 'australia-vs-new-zealand', startTime: '2026-12-25T23:30:00+00:00' },
+      { slug: 'australia-vs-new-zealand', startTime: '2026-12-17T00:30:00+00:00' }
+    ),
+    false,
+    'detail with different startTime must fail identity check'
+  );
+  assert.equal(
+    isRealDetailIdentityMatch(
+      { slug: 'australia-vs-new-zealand', startTime: '2026-12-25T23:30:00+00:00' },
+      { slug: 'australia-vs-new-zealand', startTime: '2026-12-25T23:30:00.000Z' }
+    ),
+    true,
+    'equivalent ISO timestamps (Z vs +00:00) must pass identity check'
+  );
+  assert.equal(
+    isRealDetailIdentityMatch(
+      { slug: 'australia-vs-new-zealand', startTime: '2026-12-25T23:30:00+00:00' },
+      { slug: 'australia-vs-new-zealand', startTime: null }
+    ),
+    false,
+    'detail without startTime cannot prove fixture identity'
+  );
+  assert.equal(
+    isRealDetailIdentityMatch(
+      { slug: 'australia-vs-new-zealand', startTime: null },
+      { slug: 'australia-vs-new-zealand', startTime: '2026-12-25T23:30:00+00:00' }
+    ),
+    false,
+    'selected fixture without startTime cannot prove detail identity'
+  );
+
+  // Contradictory innings-side statusText suppression (both backend flag and frontend defense-in-depth)
+  assert.equal(
+    getSafeRealStatusText({
+      status: 'live',
+      statusText: '1st innings (home)',
+      statusTextSuppressed: true,
+      home: { score: '0/0' },
+      away: { score: '131/9' }
+    }),
+    null,
+    'backend-suppressed statusText must stay null'
+  );
+  assert.equal(
+    getSafeRealStatusText({
+      status: 'live',
+      statusText: '1st innings (home)',
+      statusTextSuppressed: false,
+      home: { score: '0/0' },
+      away: { score: '131/9' }
+    }),
+    null,
+    'contradictory innings (home) with 0/0 home score must be suppressed'
+  );
+  assert.equal(
+    getSafeRealStatusText({
+      status: 'live',
+      statusText: '1st innings (away)',
+      statusTextSuppressed: false,
+      home: { score: '0/0' },
+      away: { score: '131/9' }
+    }),
+    '1st innings (away)',
+    'consistent innings (away) statusText must be preserved'
+  );
+
+  // Postponed and all returned statuses are accounted for in filter pills
+  const sampleRealMatches = [
+    { status: 'live' },
+    { status: 'live' },
+    { status: 'upcoming' },
+    { status: 'upcoming' },
+    { status: 'upcoming' },
+    { status: 'postponed' }
+  ];
+  const realCounts = countRealMatchesByStatus(sampleRealMatches);
+  assert.equal(realCounts.all, 6);
+  assert.equal(realCounts.postponed, 1);
+  const visibleRealFilters = getVisibleRealFilters(realCounts);
+  assert.ok(visibleRealFilters.some((f) => f.id === 'postponed'), 'Postponed filter pill must be visible');
+  assert.equal(filterRealMatches(sampleRealMatches, 'postponed').length, 1);
+
+  // Auto-refresh interval, visibility-return freshness, cache summary, and request abort guards
+  assert.equal(getAutoRefreshIntervalMs(true, 60), 60_000, 'live feed respects 60s cache floor');
+  assert.equal(getAutoRefreshIntervalMs(true, 15), 60_000, 'live feed never polls faster than 60s');
+  assert.equal(getAutoRefreshIntervalMs(false, 60), 120_000, 'idle feed slows polling to 120s');
+
+  const baseNow = Date.parse('2026-12-25T08:00:00.000Z');
+  assert.equal(
+    shouldRefreshOnVisibilityReturn('2026-12-25T07:59:20.000Z', baseNow, 60_000),
+    false,
+    'recent snapshot (<60s) must not trigger immediate refresh on tab focus'
+  );
+  assert.equal(
+    shouldRefreshOnVisibilityReturn('2026-12-25T07:58:55.000Z', baseNow, 60_000),
+    true,
+    'older snapshot (>=60s) must refresh when tab becomes visible'
+  );
+  assert.equal(formatCacheSummary({ status: 'miss', ageSeconds: 0 }), 'Fresh (0s ago)');
+  assert.equal(formatCacheSummary({ status: 'hit', ageSeconds: 42 }), 'Cached (42s ago)');
+  assert.equal(formatCacheSummary({ status: 'stale', ageSeconds: 95 }), 'Stale cache (95s ago)');
+
+  const realPageSource = fs.readFileSync(path.join(root, 'src/pages/RealMatchesPage.tsx'), 'utf8');
+  assert.match(realPageSource, /detailAbortRef\.current\?\.abort\(\)/, 'must abort in-flight detail requests to avoid race');
+  assert.match(realPageSource, /visibilitychange/, 'must pause/resume auto-refresh on tab visibility');
+  assert.match(realPageSource, /detail\.stale/, 'must display stale notice when detail is cached stale');
+
   console.log('PASS: All frontend P1 verification checks passed.');
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });

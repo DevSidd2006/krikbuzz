@@ -105,10 +105,18 @@ export const SimulateBodySchema = z
   .default({});
 export type SimulateBody = z.infer<typeof SimulateBodySchema>;
 
+const PushEndpointSchema = z
+  .string()
+  .url()
+  .max(2048)
+  .refine((value) => value.startsWith("https://"), {
+    message: "Push endpoint must be an https URL."
+  });
+
 export const PushSubscribeBodySchema = z.object({
   matchId: z.string().trim().min(1).max(64),
   subscription: z.object({
-    endpoint: z.string().url().max(2048),
+    endpoint: PushEndpointSchema,
     keys: z.object({
       p256dh: z.string().min(1).max(512),
       auth: z.string().min(1).max(512)
@@ -118,7 +126,7 @@ export const PushSubscribeBodySchema = z.object({
 export type PushSubscribeBody = z.infer<typeof PushSubscribeBodySchema>;
 
 export const PushUnsubscribeBodySchema = z.object({
-  endpoint: z.string().url().max(2048)
+  endpoint: PushEndpointSchema
 });
 
 export interface PublicUser {

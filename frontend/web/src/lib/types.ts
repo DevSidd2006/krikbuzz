@@ -433,3 +433,110 @@ export type ConnectionState =
   | { kind: "live"; lastSeq: number }
   | { kind: "reconnecting"; attempt: number; lastSeq: number }
   | { kind: "offline"; reason: string };
+
+export const RealMatchStatusSchema = z.enum([
+  "live",
+  "upcoming",
+  "completed",
+  "postponed",
+  "cancelled",
+  "unknown"
+]);
+export type RealMatchStatus = z.infer<typeof RealMatchStatusSchema>;
+
+export const RealMatchTeamSummarySchema = z.object({
+  name: z.string(),
+  slug: z.string().nullable(),
+  score: z.string().nullable()
+});
+export type RealMatchTeamSummary = z.infer<typeof RealMatchTeamSummarySchema>;
+
+export const RealMatchInningsTotalSchema = z.object({
+  runs: z.number().nullable(),
+  wickets: z.number().nullable(),
+  overs: z.string().nullable()
+});
+export type RealMatchInningsTotal = z.infer<typeof RealMatchInningsTotalSchema>;
+
+export const RealMatchSummarySchema = z.object({
+  id: z.string(),
+  slug: z.string(),
+  source: z.literal("sportscore"),
+  readOnly: z.literal(true),
+  status: RealMatchStatusSchema,
+  statusText: z.string().nullable(),
+  statusTextSuppressed: z.boolean().optional().default(false),
+  startTime: z.string().nullable(),
+  competition: z.string().nullable(),
+  competitionSlug: z.string().nullable(),
+  country: z.string().nullable(),
+  coverageMlive: z.boolean(),
+  home: RealMatchTeamSummarySchema,
+  away: RealMatchTeamSummarySchema
+});
+export type RealMatchSummary = z.infer<typeof RealMatchSummarySchema>;
+
+export const RealMatchDetailSchema = RealMatchSummarySchema.extend({
+  providerMatchId: z.string().nullable(),
+  innings: z.object({
+    home: RealMatchInningsTotalSchema.nullable(),
+    away: RealMatchInningsTotalSchema.nullable()
+  }),
+  ballByBall: z.null(),
+  playingXI: z.null(),
+  scorecard: z.null(),
+  commentary: z.null()
+});
+export type RealMatchDetail = z.infer<typeof RealMatchDetailSchema>;
+
+export const RealMatchAttributionSchema = z.object({
+  label: z.string(),
+  url: z.string(),
+  termsUrl: z.string()
+});
+
+export const RealMatchCapabilitiesSchema = z.object({
+  liveScores: z.boolean(),
+  fixtures: z.boolean(),
+  teamTotals: z.boolean(),
+  overs: z.boolean(),
+  ballByBall: z.boolean(),
+  playingXI: z.boolean(),
+  scorecard: z.boolean(),
+  commentary: z.boolean()
+});
+
+export const RealMatchCacheMetaSchema = z.object({
+  status: z.enum(["miss", "hit", "stale"]),
+  ttlSeconds: z.number(),
+  ageSeconds: z.number()
+});
+
+export const RealMatchesResponseSchema = z.object({
+  source: z.literal("sportscore"),
+  readOnly: z.literal(true),
+  attribution: RealMatchAttributionSchema,
+  capabilities: RealMatchCapabilitiesSchema,
+  providerUpdatedAt: z.string().nullable(),
+  fetchedAt: z.string(),
+  stale: z.boolean(),
+  cache: RealMatchCacheMetaSchema,
+  warning: z.string().nullable(),
+  count: z.number(),
+  matches: z.array(RealMatchSummarySchema)
+});
+export type RealMatchesResponse = z.infer<typeof RealMatchesResponseSchema>;
+
+export const RealMatchDetailResponseSchema = z.object({
+  source: z.literal("sportscore"),
+  readOnly: z.literal(true),
+  attribution: RealMatchAttributionSchema,
+  capabilities: RealMatchCapabilitiesSchema,
+  providerUpdatedAt: z.string().nullable(),
+  fetchedAt: z.string(),
+  stale: z.boolean(),
+  cache: RealMatchCacheMetaSchema,
+  warning: z.string().nullable(),
+  match: RealMatchDetailSchema
+});
+export type RealMatchDetailResponse = z.infer<typeof RealMatchDetailResponseSchema>;

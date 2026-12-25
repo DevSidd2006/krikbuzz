@@ -71,8 +71,21 @@ jobs:
           npm run typecheck
           npm run verify
           npm run build
+      - name: Validate Compose config
+        env:
+          POSTGRES_PASSWORD: ci-only-postgres-password
+          JWT_SECRET: ci-only-secret-at-least-32-characters
+        run: docker compose -f compose.yaml config --quiet
+      - name: Audit production dependencies (report only)
+        run: |
+          echo "=== backend/api ==="
+          npm --prefix backend/api audit --omit=dev --audit-level=high || true
+          echo "=== frontend/web ==="
+          npm --prefix frontend/web audit --omit=dev --audit-level=high || true
       - name: Build backend container
         run: docker build --tag krikbuzz-api:${{ github.sha }} backend/api
+      - name: Build web container
+        run: docker build --file infra/docker/web.Dockerfile --tag krikbuzz-web:${{ github.sha }} .
       - name: Smoke-test backend container
         shell: bash
         run: |
@@ -93,6 +106,7 @@ jobs:
             --env JWT_SECRET \
             --env CORS_ORIGIN=http://127.0.0.1:5173 \
             --env DEMO_SIMULATOR_ENABLED=false \
+            --env SPORTSCORE_ENABLED=false \
             krikbuzz-api:${{ github.sha }}
           trap 'docker logs krikbuzz-api-smoke; docker rm --force krikbuzz-api-smoke' EXIT
           for attempt in {1..30}; do
@@ -104,5 +118,8 @@ jobs:
             sleep 1
           done
           test "$(curl --fail --silent http://127.0.0.1:4000/api/health)" = '{"status":"ok"}'
+          ready_body="$(curl --fail --silent http://127.0.0.1:4000/api/ready)"
+          echo "READY_BODY=$ready_body"
+          node -e 'const r = JSON.parse(process.argv[1]); if (r.status !== "ready" || r.checks?.database !== "ok") process.exit(1);' "$ready_body"
           test "$(docker inspect --format '{{.Config.User}}' krikbuzz-api-smoke)" = 'node'
           test "$(docker inspect --format '{{.State.Health.Status}}' krikbuzz-api-smoke)" = 'healthy'

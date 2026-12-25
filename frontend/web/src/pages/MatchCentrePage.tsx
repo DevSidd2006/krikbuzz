@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { BucketPicker } from "../components/BucketPicker";
+import { RollingNumber } from "../components/RollingNumber";
 import { PlayingXIPanel, ScorecardPanel } from "../components/ScorecardPanel";
 import { TeamFlag } from "../components/TeamFlag";
 import { api, ApiClientError } from "../lib/api";
@@ -29,6 +30,7 @@ export function MatchCentrePage() {
   const [pickMessage, setPickMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState<"live" | "scorecard" | "xi">("live");
+  const [commentaryFilter, setCommentaryFilter] = useState<"all" | "wickets" | "boundaries">("all");
   const liveTabRef = useRef<HTMLButtonElement | null>(null);
   const scorecardTabRef = useRef<HTMLButtonElement | null>(null);
   const xiTabRef = useRef<HTMLButtonElement | null>(null);
@@ -76,6 +78,12 @@ export function MatchCentrePage() {
     const wkts = legal.filter((b) => b.isWicket).length;
     return `${runs}/${wkts}`;
   }, [match, balls]);
+
+  const visibleBalls = useMemo(() => balls.filter((ball) => {
+    if (commentaryFilter === "wickets") return ball.isWicket;
+    if (commentaryFilter === "boundaries") return ball.runsBatter === 4 || ball.runsBatter === 6;
+    return true;
+  }), [balls, commentaryFilter]);
 
   const existingPick = useMemo(() => {
     const open = predictions?.openOver;
@@ -248,9 +256,11 @@ export function MatchCentrePage() {
                 </span>
                 <span>
                   <span className="score-figure" aria-live="polite">
-                    {match.score.runs}/{match.score.wickets}
+                    <RollingNumber value={match.score.runs} />/<RollingNumber value={match.score.wickets} />
                   </span>
-                  <span className="overs-figure">{match.score.overs} ov</span>
+                  <span className="overs-figure">
+                    <RollingNumber value={match.score.overs} /> ov
+                  </span>
                 </span>
               </div>
 
@@ -475,6 +485,15 @@ export function MatchCentrePage() {
                 <span className="sheet-meta">Latest ball first</span>
               </div>
 
+              <div className="commentary-filters" role="group" aria-label="Filter commentary">
+                {(["all", "wickets", "boundaries"] as const).map((option) => (
+                  <button key={option} type="button" className={`filter-btn${commentaryFilter === option ? " is-active" : ""}`}
+                    aria-pressed={commentaryFilter === option} onClick={() => setCommentaryFilter(option)}>
+                    {option === "all" ? "All balls" : option === "wickets" ? "Wickets" : "Boundaries"}
+                  </button>
+                ))}
+              </div>
+
               {balls.length === 0 ? (
                 <div className="sheet-body">
                   <div className="empty-state compact">
@@ -482,10 +501,12 @@ export function MatchCentrePage() {
                     <p className="sheet-meta">Live updates start automatically with the first delivery.</p>
                   </div>
                 </div>
+              ) : visibleBalls.length === 0 ? (
+                <div className="sheet-body empty-state compact"><p className="empty-title">No {commentaryFilter} yet</p></div>
               ) : (
-                balls.map((ball, idx) => {
+                visibleBalls.map((ball, idx) => {
                   const badge = describeBallBadge(ball);
-                  const prev = balls[idx - 1];
+                  const prev = visibleBalls[idx - 1];
                   const showInningsDivider = prev && prev.innings !== ball.innings;
                   const showOverDivider = prev && prev.over !== ball.over && prev.innings === ball.innings;
                   return (

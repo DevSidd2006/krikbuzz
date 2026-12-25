@@ -21,7 +21,9 @@ Verified on 24 December 2026 without changing the running development servers:
 - A disposable Redis 8.2 container became healthy and returned `PONG`; the API startup log confirmed `storage=postgres, redis=true`.
 - The disposable API, PostgreSQL, Redis, and network were removed after the check. Existing services on ports 4000, 5173, 55432, and 56379 were not restarted or modified.
 
-CI now runs the PostgreSQL-only tests, the two-instance PostgreSQL/Redis integration probe, the production image build, and a hardened container health smoke test. The CI dependencies are disposable GitHub Actions service containers, not production infrastructure.
+CI now runs the PostgreSQL-only tests, the two-instance PostgreSQL/Redis integration probe, `docker compose config --quiet`, a report-only `npm audit --omit=dev --audit-level=high` check, the backend and web image builds, and a hardened container health/readiness smoke test (`/api/health` and `/api/ready`, with `SPORTSCORE_ENABLED=false`). The CI dependencies are disposable GitHub Actions service containers, not production infrastructure.
+
+For local production-like full-stack runs, use root [compose.yaml](../compose.yaml) with [.env.example](../.env.example), [infra/docker/web.Dockerfile](../infra/docker/web.Dockerfile), and [infra/nginx/default.conf](../infra/nginx/default.conf). Operational procedures live in [runbook.md](runbook.md).
 
 ## Supported deployment shape
 
@@ -52,6 +54,7 @@ Set these in the hosting platform's secret manager. Do not store them in `.env`,
 - `CORS_ORIGIN`, set to the exact public frontend origin, never `*`
 - `TRUST_PROXY_HOPS`, the exact number of trusted proxy hops (0 = direct, ignore forwarded headers). Set it only after the hosting proxy topology is known; it applies to HTTP `req.ip` rate limits and the WebSocket per-IP connection cap.
 - `DEMO_SIMULATOR_ENABLED=true` and `DEMO_TICK_MS<=3000`
+- `SPORTSCORE_ENABLED=true`, `SPORTSCORE_TIMEOUT_MS=5000`, `SPORTSCORE_CACHE_TTL_MS=60000`, `SPORTSCORE_MAX_DETAIL_CACHE=100`, `SPORTSCORE_MAX_REQUESTS_PER_DAY=8000` (free tier requires visible dofollow `Powered by SportScore` attribution)
 - `VITE_API_BASE=https://<api-host>/api`
 - `VITE_WS_BASE=wss://<api-host>/ws`
 
@@ -73,7 +76,7 @@ The previously exposed Groq and NVIDIA credentials must be revoked and replaced 
 2. Approve an exact API host, frontend project, public hostname, region, and cost ceiling.
 3. Provision managed PostgreSQL and Redis in the same region as the API. Enable TLS, PostgreSQL backups, and provider-level availability alerts.
 4. Configure production secrets and deploy `backend/api/Dockerfile` as one API instance.
-5. Confirm `GET /api/health`, migrations `001` and `002`, admin login, and one simulated ball.
+5. Confirm `GET /api/health`, `GET /api/ready`, migrations `001`, `002`, and `003`, admin login, and one simulated ball.
 6. Configure the Vercel frontend project from `frontend/web`, setting `VITE_API_BASE` and `VITE_WS_BASE` before the build.
 7. Verify HTTPS certificate, WSS upgrade, exact CORS allow-list, Helmet headers, and no mixed-content requests.
 8. Run the public realtime probe below. Save its JSON output with the deployment SHA and UTC timestamp.
@@ -97,6 +100,6 @@ The check fails unless all 50 clients receive the fan-out ball within 1 second, 
 ## Rollback
 
 - Keep the previous backend image digest and frontend deployment available.
-- Migrations `001` and `002` are additive and backward-compatible. Roll back application code without dropping columns.
+- Migrations `001`, `002`, and `003` are additive and backward-compatible. Roll back application code without dropping columns.
 - Promote the previous frontend deployment and backend image if health, WSS, auth, or replay checks fail.
 - Do not delete the database or Redis during application rollback.

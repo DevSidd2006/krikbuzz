@@ -73,6 +73,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
   }, []);
 
+  useEffect(() => {
+    const onUnauthorized = () => logout();
+    window.addEventListener("kb:auth-unauthorized", onUnauthorized);
+    return () => window.removeEventListener("kb:auth-unauthorized", onUnauthorized);
+  }, [logout]);
+
   return (
     <AuthContext.Provider value={{ token, user, checking, login, signup, logout }}>
       {children}
