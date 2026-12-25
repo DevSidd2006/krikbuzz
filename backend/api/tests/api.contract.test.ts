@@ -25,7 +25,7 @@ async function setupTestApp() {
 
   await store.ensureSeedData({
     email: "admin@krikbuzz.local",
-    passwordHash: await hashPassword("admin-pass-123"),
+    passwordHash: await hashPassword("test-fixture-admin-pw"),
     name: "Match Admin"
   });
 
@@ -86,7 +86,7 @@ describe("Krikbuzz API contracts", () => {
 
     const adminLogin = await request(ctx.app)
       .post("/api/auth/login")
-      .send({ email: "admin@krikbuzz.local", password: "admin-pass-123" });
+      .send({ email: "admin@krikbuzz.local", password: "test-fixture-admin-pw" });
     expect(adminLogin.status).toBe(200);
     expect(adminLogin.body.user.role).toBe("admin");
 
@@ -108,7 +108,7 @@ describe("Krikbuzz API contracts", () => {
       .send({ email: "rohan@example.com", password: "password123", name: "Rohan K." });
     const admin = await request(ctx.app)
       .post("/api/auth/login")
-      .send({ email: "admin@krikbuzz.local", password: "admin-pass-123" });
+      .send({ email: "admin@krikbuzz.local", password: "test-fixture-admin-pw" });
 
     // Concurrent duplicate picks for over 1 -> only 1 succeeds
     const [p1a, p1b] = await Promise.all([
@@ -204,7 +204,7 @@ describe("Krikbuzz API contracts", () => {
   it("grounds Ask the match answers in stored match data and refuses unknown questions", async () => {
     const admin = await request(ctx.app)
       .post("/api/auth/login")
-      .send({ email: "admin@krikbuzz.local", password: "admin-pass-123" });
+      .send({ email: "admin@krikbuzz.local", password: "test-fixture-admin-pw" });
 
     await request(ctx.app)
       .post("/api/matches/demo/simulate")
@@ -242,7 +242,7 @@ describe("Krikbuzz API contracts", () => {
       .send({ email: "cycle@example.com", password: "password123", name: "Cycle Fan" });
     const admin = await request(ctx.app)
       .post("/api/auth/login")
-      .send({ email: "admin@krikbuzz.local", password: "admin-pass-123" });
+      .send({ email: "admin@krikbuzz.local", password: "test-fixture-admin-pw" });
 
     // Predict over 2 of innings 1 before it starts
     const pred = await request(ctx.app)
@@ -275,11 +275,38 @@ describe("Krikbuzz API contracts", () => {
         .send({ runsBatter: 0, isWicket: true, dismissalType: "bowled" });
     }
 
-    // Check innings transition + target
+    // Check innings transition + target + full scorecard metadata
     const matchRes = await request(ctx.app).get("/api/matches/demo");
     expect(matchRes.status).toBe(200);
     expect(matchRes.body.match.currentInnings).toBe(2);
     expect(matchRes.body.match.target).toBe(7);
+    expect(matchRes.body.match.toss).toEqual({
+      winnerCode: "BLR",
+      winnerName: "Bengaluru XI",
+      decision: "bat",
+      summary: "Bengaluru XI won the toss and elected to bat"
+    });
+    expect(matchRes.body.match.result).toBeNull();
+    expect(matchRes.body.match.playingXI.team1.players).toHaveLength(11);
+    expect(matchRes.body.match.playingXI.team2.players).toHaveLength(11);
+    expect(matchRes.body.match.scorecard).toHaveLength(2);
+    expect(matchRes.body.match.scorecard[0].innings).toBe(1);
+    expect(matchRes.body.match.scorecard[0].runs).toBe(6);
+    expect(matchRes.body.match.scorecard[0].wickets).toBe(10);
+    expect(matchRes.body.match.scorecard[0].fallOfWickets).toHaveLength(10);
+    expect(matchRes.body.match.scorecard[0].fallOfWickets[0].wicketNumber).toBe(1);
+    expect(matchRes.body.match.scorecard[0].fallOfWickets[9].score).toBe("6/10");
+    expect(matchRes.body.match.scorecard[0].yetToBat).toHaveLength(0);
+    expect(matchRes.body.match.scorecard[0].bowlers.length).toBeGreaterThanOrEqual(1);
+    expect(matchRes.body.match.scorecard[1].innings).toBe(2);
+    expect(matchRes.body.match.scorecard[1].yetToBat).toHaveLength(9);
+    expect(matchRes.body.match.innings2Score).toMatchObject({
+      teamCode: "MUM",
+      teamName: "Mumbai XI",
+      runs: 0,
+      wickets: 0,
+      overs: "0.0"
+    });
 
     // Check over 2 prediction was voided since innings 1 ended mid-over 2
     const predListAfter = await request(ctx.app)
@@ -304,7 +331,29 @@ describe("Krikbuzz API contracts", () => {
       .set("Authorization", `Bearer ${admin.body.token}`)
       .send({ runsBatter: 4 });
     expect(winningSim.body.match.status).toBe("completed");
+    expect(winningSim.body.result).toEqual({
+      outcome: "win",
+      winnerCode: "MUM",
+      winnerName: "Mumbai XI",
+      winBy: "wickets",
+      margin: 10,
+      ballsRemaining: 118,
+      summary: "Mumbai XI won by 10 wickets (118 balls remaining)"
+    });
     const lastSeqBeforeRollover = winningSim.body.ball.seq as number;
+
+    const completedMatchRes = await request(ctx.app).get("/api/matches/demo");
+    expect(completedMatchRes.status).toBe(200);
+    expect(completedMatchRes.body.match.result).toEqual(winningSim.body.result);
+    const completedListRes = await request(ctx.app).get("/api/matches");
+    expect(completedListRes.status).toBe(200);
+    expect(completedListRes.body.matches[0].result).toEqual(winningSim.body.result);
+    expect(completedListRes.body.matches[0].toss).toEqual({
+      winnerCode: "BLR",
+      winnerName: "Bengaluru XI",
+      decision: "bat",
+      summary: "Bengaluru XI won the toss and elected to bat"
+    });
 
     // Next simulated delivery on demo rolls to cycle 2 with seq strictly increasing
     const rollover = await request(ctx.app)
@@ -344,7 +393,7 @@ describe("Krikbuzz API contracts", () => {
     const fanC = await signup("cycle-c@example.com", "Cycle C");
     const admin = await request(ctx.app)
       .post("/api/auth/login")
-      .send({ email: "admin@krikbuzz.local", password: "admin-pass-123" });
+      .send({ email: "admin@krikbuzz.local", password: "test-fixture-admin-pw" });
 
     const pick = (token: string, bucket: string) =>
       request(ctx.app)
@@ -451,7 +500,7 @@ describe("Krikbuzz API contracts", () => {
   it("serves GET /api/matches from a version-keyed cache and refreshes after ball, cycle, and filter changes", async () => {
     const admin = await request(ctx.app)
       .post("/api/auth/login")
-      .send({ email: "admin@krikbuzz.local", password: "admin-pass-123" });
+      .send({ email: "admin@krikbuzz.local", password: "test-fixture-admin-pw" });
     const token = admin.body.token;
 
     const originalGetCycleBalls = ctx.store.getCycleBalls.bind(ctx.store);
@@ -532,5 +581,66 @@ describe("Krikbuzz API contracts", () => {
     } finally {
       ctx.store.getCycleBalls = originalGetCycleBalls;
     }
+  });
+
+  it("handles run_out outBatterRole for non-striker and striker with null FOW bowler credit, and truthful caught dismissal", async () => {
+    const admin = await request(ctx.app)
+      .post("/api/auth/login")
+      .send({ email: "admin@krikbuzz.local", password: "test-fixture-admin-pw" });
+    const token = admin.body.token;
+
+    // Reject outBatterRole on non-run_out dismissal
+    const bad = await request(ctx.app)
+      .post("/api/matches/demo/simulate")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ runsBatter: 0, isWicket: true, dismissalType: "bowled", outBatterRole: "non_striker" });
+    expect(bad.status).toBe(400);
+
+    // Non-striker run out
+    const ro1 = await request(ctx.app)
+      .post("/api/matches/demo/simulate")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ runsBatter: 0, isWicket: true, dismissalType: "run_out", outBatterRole: "non_striker" });
+    expect(ro1.status).toBe(201);
+    expect(ro1.body.ball.outBatter).toBe("F. Du Plessis");
+
+    // Striker run out (V. Kohli stays on strike after F. Du Plessis is run out)
+    const ro2 = await request(ctx.app)
+      .post("/api/matches/demo/simulate")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ runsBatter: 0, isWicket: true, dismissalType: "run_out", outBatterRole: "striker" });
+    expect(ro2.status).toBe(201);
+    expect(ro2.body.ball.outBatter).toBe("V. Kohli");
+
+    // Caught dismissal (no fielder data recorded -> must not credit bowler as catcher)
+    const caught = await request(ctx.app)
+      .post("/api/matches/demo/simulate")
+      .set("Authorization", `Bearer ${token}`)
+      .send({ runsBatter: 0, isWicket: true, dismissalType: "caught" });
+    expect(caught.status).toBe(201);
+
+    const detail = await request(ctx.app).get("/api/matches/demo");
+    expect(detail.status).toBe(200);
+    const sc = detail.body.match.scorecard[0];
+    expect(sc.fallOfWickets[0]).toMatchObject({
+      wicketNumber: 1,
+      batter: "F. Du Plessis",
+      dismissalType: "run_out",
+      bowler: null
+    });
+    expect(sc.fallOfWickets[1]).toMatchObject({
+      wicketNumber: 2,
+      batter: "V. Kohli",
+      dismissalType: "run_out",
+      bowler: null
+    });
+    expect(sc.fallOfWickets[2]).toMatchObject({
+      wicketNumber: 3,
+      dismissalType: "caught",
+      bowler: "J. Bumrah"
+    });
+    expect(sc.bowlers[0].wickets).toBe(1);
+    const caughtBatter = sc.batters.find((b: { name: string }) => b.name === caught.body.ball.outBatter);
+    expect(caughtBatter.dismissal).toBe("c (fielder not recorded) b J. Bumrah");
   });
 });

@@ -2,6 +2,7 @@ import type { AiProvider } from "../ai/provider.js";
 import { buildMatchFacts } from "../domain/ask.js";
 import {
   computeInningsState,
+  computeMatchResult,
   normalizeAndValidateDelivery,
   prepareNextDelivery
 } from "../domain/cricket.js";
@@ -11,6 +12,7 @@ import {
   type BallEvent,
   type DismissalType,
   type MatchRecord,
+  type MatchResult,
   type SimulateBody
 } from "../domain/types.js";
 import type { ApiStore, RealtimeBus } from "../store/types.js";
@@ -64,6 +66,13 @@ export function pickRandomSimulatedDelivery(): Omit<SimulateBody, "reset"> {
       if (item.delivery.isWicket) {
         const dismissalType =
           WICKET_TYPES[Math.floor(Math.random() * WICKET_TYPES.length)] ?? "caught";
+        if (dismissalType === "run_out") {
+          return {
+            ...item.delivery,
+            dismissalType,
+            outBatterRole: Math.random() < 0.5 ? "striker" : "non_striker"
+          };
+        }
         return { ...item.delivery, dismissalType };
       }
       return { ...item.delivery };
@@ -78,7 +87,8 @@ function hasExplicitDeliveryFields(body: SimulateBody): boolean {
     body.extrasType !== undefined ||
     body.runsExtras !== undefined ||
     body.isWicket !== undefined ||
-    body.dismissalType !== undefined
+    body.dismissalType !== undefined ||
+    body.outBatterRole !== undefined
   );
 }
 
@@ -143,7 +153,7 @@ export async function ingestSimulatedDelivery(params: {
   store: ApiStore;
   bus: RealtimeBus;
   aiProvider: AiProvider;
-}): Promise<{ ball: BallEvent; match: MatchRecord }> {
+}): Promise<{ ball: BallEvent; match: MatchRecord; result: MatchResult | null }> {
   const { matchId, body, store, bus, aiProvider } = params;
 
   return withMatchQueue(matchId, async () => {
@@ -254,7 +264,23 @@ export async function ingestSimulatedDelivery(params: {
       aiProvider
     });
 
-    return { ball, match: updatedMatch };
+    let result: MatchResult | null = null;
+    if (updatedMatch.status === "completed") {
+      const updatedCycleBalls = [...cycleBalls, ball];
+      const i1 = computeInningsState({
+        match: updatedMatch,
+        innings: 1,
+        cycleBalls: updatedCycleBalls
+      });
+      const i2 = computeInningsState({
+        match: updatedMatch,
+        innings: 2,
+        cycleBalls: updatedCycleBalls
+      });
+      result = computeMatchResult({ match: updatedMatch, innings1: i1, innings2: i2 });
+    }
+
+    return { ball, match: updatedMatch, result };
   });
 }
 

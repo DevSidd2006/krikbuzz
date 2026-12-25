@@ -106,7 +106,7 @@ describe("Backend security P1 controls", () => {
 
     await store.ensureSeedData({
       email: "admin@krikbuzz.local",
-      passwordHash: await hashPassword("admin-pass-123"),
+      passwordHash: await hashPassword("test-fixture-admin-pw"),
       name: "Match Admin"
     });
 
@@ -176,7 +176,7 @@ describe("Backend security P1 controls", () => {
       .set("X-Forwarded-For", "198.51.100.99")
       .send({
         email: "admin@krikbuzz.local",
-        password: "admin-pass-123"
+        password: "test-fixture-admin-pw"
       });
     expect(throttled.status).toBe(429);
     expect(throttled.body.error.code).toBe("RATE_LIMITED");
@@ -253,7 +253,7 @@ describe("Backend security P1 controls", () => {
     // A genuine admin token still passes the store check.
     const adminLogin = await request(app)
       .post("/api/auth/login")
-      .send({ email: "admin@krikbuzz.local", password: "admin-pass-123" });
+      .send({ email: "admin@krikbuzz.local", password: "test-fixture-admin-pw" });
     expect(adminLogin.status).toBe(200);
     const adminSim = await request(app)
       .post("/api/matches/demo/simulate")

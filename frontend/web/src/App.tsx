@@ -3,6 +3,7 @@ import { Layout } from "./components/Layout";
 import { AccountPage } from "./pages/AccountPage";
 import { ChatAskPage } from "./pages/ChatAskPage";
 import { MatchCentrePage } from "./pages/MatchCentrePage";
+import { MatchesPage } from "./pages/MatchesPage";
 import { PredictionsPage } from "./pages/PredictionsPage";
 import { AuthProvider } from "./state/AuthContext";
 import { MatchProvider } from "./state/MatchContext";
@@ -17,6 +18,7 @@ export function App() {
             <Routes>
               <Route element={<Layout />}>
                 <Route path="/" element={<MatchCentrePage />} />
+                <Route path="/matches" element={<MatchesPage />} />
                 <Route path="/predictions" element={<PredictionsPage />} />
                 <Route path="/chat" element={<ChatAskPage />} />
                 <Route path="/account" element={<AccountPage />} />

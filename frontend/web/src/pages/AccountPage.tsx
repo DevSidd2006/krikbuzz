@@ -426,8 +426,8 @@ export function AccountPage() {
       )}
 
       <footer className="footnote">
-        <span>Server-verified JWT sessions</span>
-        <span className="mono">/api/auth/* · POST /api/matches/:id/simulate</span>
+        <span>Krikbuzz · Account &amp; preferences</span>
+        <span>Protected session</span>
       </footer>
     </main>
   );

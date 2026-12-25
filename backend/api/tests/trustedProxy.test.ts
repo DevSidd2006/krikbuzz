@@ -125,7 +125,7 @@ describe("trusted proxy client IP rate limits", () => {
 
     await store.ensureSeedData({
       email: "admin@krikbuzz.local",
-      passwordHash: await hashPassword("admin-pass-123"),
+      passwordHash: await hashPassword("test-fixture-admin-pw"),
       name: "Match Admin"
     });
 

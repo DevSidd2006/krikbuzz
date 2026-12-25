@@ -24,7 +24,13 @@ async function importTs(relPath) {
 
 try {
   const liveScore = await importTs('src/lib/liveScore.ts');
-  const { applyBallToMatchDetail, buildLeaderboardParams } = liveScore;
+  const {
+    applyBallToMatchDetail,
+    buildLeaderboardParams,
+    scopePredictionsToMatch,
+    scopeSummariesToMatch,
+    syncMatchListItemFromDetail
+  } = liveScore;
 
   // 1. Leaderboard params include innings when scope === "innings"
   assert.deepEqual(buildLeaderboardParams('innings', 1), { scope: 'innings', innings: 1, limit: 25 });
@@ -187,6 +193,174 @@ try {
   assert.match(ctxSource, /if \(isReconnect && msg\.replayedCount > 0\)/, 'replay banner must only appear on reconnect');
   assert.doesNotMatch(ctxSource, /case "ball":[\s\S]{0,600}api\.getMatch\(/, 'ball handler must not call api.getMatch directly');
   assert.equal((ctxSource.match(/buildLeaderboardParams\(/g) ?? []).length >= 2, true, 'buildLeaderboardParams used in snapshot and refresh');
+
+  // 3h. syncMatchListItemFromDetail keeps /matches fixture card synced across innings 1 & 2
+  const initialItem = {
+    id: 'demo',
+    title: 'Demo T20',
+    format: 'T20',
+    status: 'live',
+    currentInnings: 1,
+    target: null,
+    lastSeq: 34,
+    battingTeam: { code: 'BLR', name: 'Bengaluru XI', runs: 37, wickets: 0, overs: '5.4', runRate: 6.53 },
+    bowlingTeam: { code: 'MUM', name: 'Mumbai XI', runs: 0, wickets: 0, overs: '0.0', runRate: 0 }
+  };
+  const inn1Detail = {
+    ...baseMatch,
+    currentInnings: 1,
+    target: null,
+    lastSeq: 40,
+    score: { runs: 45, wickets: 1, legalBalls: 36, overs: '6.0', runRate: 7.5, requiredRunRate: null, runsNeeded: null, ballsRemaining: null },
+    innings1Score: { teamCode: 'BLR', teamName: 'Bengaluru XI', runs: 45, wickets: 1, overs: '6.0', runRate: 7.5 }
+  };
+  const syncedInn1 = syncMatchListItemFromDetail(initialItem, inn1Detail);
+  assert.equal(syncedInn1.battingTeam.code, 'BLR');
+  assert.equal(syncedInn1.battingTeam.runs, 45);
+  assert.equal(syncedInn1.bowlingTeam.code, 'MUM');
+  assert.equal(syncedInn1.bowlingTeam.runs, 0);
+
+  const inn2Detail = {
+    ...baseMatch,
+    currentInnings: 2,
+    target: 154,
+    lastSeq: 125,
+    score: { runs: 29, wickets: 0, legalBalls: 18, overs: '3.0', runRate: 9.67, requiredRunRate: 7.35, runsNeeded: 125, ballsRemaining: 102 },
+    innings1Score: { teamCode: 'BLR', teamName: 'Bengaluru XI', runs: 153, wickets: 4, overs: '20.0', runRate: 7.65 },
+    innings2Score: { teamCode: 'MUM', teamName: 'Mumbai XI', runs: 29, wickets: 0, overs: '3.0', runRate: 9.67 }
+  };
+  const syncedInn2 = syncMatchListItemFromDetail(syncedInn1, inn2Detail);
+  assert.equal(syncedInn2.currentInnings, 2);
+  assert.equal(syncedInn2.battingTeam.code, 'MUM');
+  assert.equal(syncedInn2.battingTeam.runs, 29);
+  assert.equal(syncedInn2.bowlingTeam.code, 'BLR');
+  assert.equal(syncedInn2.bowlingTeam.runs, 153);
+  assert.equal(syncedInn2.bowlingTeam.wickets, 4);
+
+  // 3i. scopePredictionsToMatch clears stale previous-innings openOver and prior-cycle picks
+  const stalePreds = {
+    matchId: 'demo',
+    openOver: {
+      innings: 1,
+      over: 18,
+      locksOnBall: '17.1',
+      totalPicks: 2,
+      distribution: { '0-5': 50, '6-10': 50, '11+': 0 }
+    },
+    myPredictions: [
+      {
+        id: 'p-old',
+        matchId: 'demo',
+        cycle: 1,
+        userId: 'u1',
+        innings: 1,
+        over: 5,
+        bucket: '6-10',
+        status: 'settled',
+        actualRuns: 8,
+        actualBucket: '6-10',
+        points: 10,
+        createdAt: '2026-12-25T00:00:00.000Z',
+        settledAt: '2026-12-25T00:01:00.000Z'
+      },
+      {
+        id: 'p-new',
+        matchId: 'demo',
+        cycle: 2,
+        userId: 'u1',
+        innings: 2,
+        over: 1,
+        bucket: '0-5',
+        status: 'open',
+        actualRuns: null,
+        actualBucket: null,
+        points: null,
+        createdAt: '2026-12-25T00:02:00.000Z',
+        settledAt: null
+      }
+    ]
+  };
+  const scopedRollover = scopePredictionsToMatch(stalePreds, {
+    id: 'demo',
+    cycle: 2,
+    currentInnings: 2,
+    status: 'live'
+  });
+  assert.equal(scopedRollover.openOver, null, 'innings 1 openOver must be cleared once innings 2 starts');
+  assert.deepEqual(scopedRollover.myPredictions.map((p) => p.id), ['p-new'], 'prior-cycle picks must be filtered out');
+
+  const activeInn1 = scopePredictionsToMatch(stalePreds, {
+    id: 'demo',
+    cycle: 1,
+    currentInnings: 1,
+    status: 'live'
+  });
+  assert.equal(activeInn1.openOver?.over, 18);
+  assert.deepEqual(activeInn1.myPredictions.map((p) => p.id), ['p-old']);
+
+  // 3j. scopeSummariesToMatch scopes by cycle AND innings (never shows prior-cycle same-innings summary)
+  const mixedSummaries = [
+    { cycle: 4, innings: 1, highlights: ['I1'], asOfSeq: 120, generatedAt: '2026-12-25T00:00:00.000Z', source: 'fallback' },
+    { cycle: 4, innings: 2, highlights: ['I2'], asOfSeq: 240, generatedAt: '2026-12-25T00:05:00.000Z', source: 'fallback' }
+  ];
+  assert.deepEqual(
+    scopeSummariesToMatch(mixedSummaries, { cycle: 4, currentInnings: 1, status: 'live' }).map((s) => s.innings),
+    [1],
+    'Innings 2 summary must not appear while live match is in Innings 1'
+  );
+  assert.deepEqual(
+    scopeSummariesToMatch(mixedSummaries, { cycle: 4, currentInnings: 2, status: 'live' }).map((s) => s.innings),
+    [1, 2]
+  );
+  assert.deepEqual(
+    scopeSummariesToMatch(mixedSummaries, { cycle: 4, currentInnings: 1, status: 'completed' }).map((s) => s.innings),
+    [1, 2]
+  );
+
+  // Same-innings cross-cycle regression: Cycle 3 Innings 1 vs Cycle 4 Innings 1
+  const crossCycleSameInnings = [
+    { cycle: 3, innings: 1, highlights: ['Old C3 I1'], asOfSeq: 600, generatedAt: '2026-12-25T00:00:00.000Z', source: 'fallback' },
+    { cycle: 4, innings: 1, highlights: ['New C4 I1'], asOfSeq: 821, generatedAt: '2026-12-25T00:05:00.000Z', source: 'llm' }
+  ];
+  const scopedC4 = scopeSummariesToMatch(crossCycleSameInnings, { cycle: 4, currentInnings: 1, status: 'live' });
+  assert.deepEqual(scopedC4.map((s) => `${s.cycle}:${s.innings}`), ['4:1'], 'only current cycle summary must survive');
+
+  // Fallback /api/matches/demo/summary response with isCurrentCycle: false during Cycle 4 Innings 1
+  const priorCycleFallback = scopeSummariesToMatch(
+    [{ cycle: 3, innings: 1, highlights: ['Old C3 I1'], asOfSeq: 600, generatedAt: '2026-12-25T00:00:00.000Z', source: 'fallback' }],
+    { cycle: 4, currentInnings: 1, status: 'live' },
+    { cycle: 3, currentCycle: 4, isCurrentCycle: false }
+  );
+  assert.deepEqual(priorCycleFallback, [], 'prior-cycle fallback summary response must be hidden during new cycle');
+
+  // SummaryResponseSchema preserves cycle metadata
+  const typesMod = await importTs('src/lib/types.ts');
+  const parsedSummary = typesMod.SummaryResponseSchema.parse({
+    matchId: 'demo',
+    cycle: 3,
+    currentCycle: 4,
+    isCurrentCycle: false,
+    summaries: [
+      {
+        cycle: 3,
+        innings: 1,
+        highlights: ['A', 'B', 'C'],
+        asOfSeq: 600,
+        generatedAt: '2026-12-25T00:00:00.000Z',
+        source: 'fallback'
+      }
+    ]
+  });
+  assert.equal(parsedSummary.cycle, 3);
+  assert.equal(parsedSummary.currentCycle, 4);
+  assert.equal(parsedSummary.isCurrentCycle, false);
+  assert.equal(parsedSummary.summaries[0].cycle, 3);
+
+  // 3k. MatchContext clears stale cycle/innings state immediately on rollover
+  assert.match(ctxSource, /setSummaries\(\[\]\);/, 'MatchContext must clear summaries on cycle rollover');
+  assert.match(ctxSource, /setPredictions\(null\);/, 'MatchContext must clear predictions on cycle rollover');
+  assert.match(ctxSource, /scopePredictionsToMatch\(/, 'MatchContext must scope predictions to active match/cycle/innings');
+  assert.match(ctxSource, /scopeSummariesToMatch\(/, 'MatchContext must scope summaries to active innings');
 
   console.log('PASS: All frontend P1 verification checks passed.');
 } finally {

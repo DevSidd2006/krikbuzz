@@ -264,7 +264,7 @@ describe("RedisRealtimeBus P0 async SUBSCRIBE race prevention", () => {
     const store = new MemoryStore();
     await store.ensureSeedData({
       email: "admin@krikbuzz.local",
-      passwordHash: await hashPassword("admin-pass-123"),
+      passwordHash: await hashPassword("test-fixture-admin-pw"),
       name: "Match Admin"
     });
     const aiProvider: AiProvider = {
@@ -334,7 +334,7 @@ describe("RedisRealtimeBus P0 async SUBSCRIBE race prevention", () => {
 
     const login = await request(instance1.baseHttp)
       .post("/api/auth/login")
-      .send({ email: "admin@krikbuzz.local", password: "admin-pass-123" });
+      .send({ email: "admin@krikbuzz.local", password: "test-fixture-admin-pw" });
     expect(login.status).toBe(200);
     const adminToken = login.body.token as string;
 
@@ -386,7 +386,7 @@ describe("RedisRealtimeBus P0 async SUBSCRIBE race prevention", () => {
 
     const login = await request(instance1.baseHttp)
       .post("/api/auth/login")
-      .send({ email: "admin@krikbuzz.local", password: "admin-pass-123" });
+      .send({ email: "admin@krikbuzz.local", password: "test-fixture-admin-pw" });
     const adminToken = login.body.token as string;
 
     // Drop Redis connection on instance 2 and slow down post-reconnect PSUBSCRIBE ACK
@@ -422,7 +422,7 @@ describe("RedisRealtimeBus P0 async SUBSCRIBE race prevention", () => {
 
     const login = await request(instance1.baseHttp)
       .post("/api/auth/login")
-      .send({ email: "admin@krikbuzz.local", password: "admin-pass-123" });
+      .send({ email: "admin@krikbuzz.local", password: "test-fixture-admin-pw" });
     expect(login.status).toBe(200);
     const adminToken = login.body.token as string;
 

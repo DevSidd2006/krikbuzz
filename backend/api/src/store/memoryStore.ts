@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { buildTossInfo } from "../domain/cricket.js";
 import { scorePrediction } from "../domain/predictions.js";
 import {
   AppError,
@@ -126,6 +127,7 @@ export class MemoryStore implements ApiStore {
         team2Code: "MUM",
         team2Name: "Mumbai XI",
         target: null,
+        toss: buildTossInfo("BLR", "Bengaluru XI", "bat"),
         lastSeq: 0,
         updatedAt: new Date().toISOString()
       });

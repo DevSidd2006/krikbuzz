@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { BucketPicker } from "../components/BucketPicker";
+import { PlayingXIPanel, ScorecardPanel } from "../components/ScorecardPanel";
+import { TeamFlag } from "../components/TeamFlag";
 import { api, ApiClientError } from "../lib/api";
 import { describeBallBadge, formatBallHeadline, formatTime } from "../lib/cricket";
 import type { PredictionBucket } from "../lib/types";
@@ -10,6 +12,7 @@ import { useMatch } from "../state/MatchContext";
 export function MatchCentrePage() {
   const { user, token } = useAuth();
   const {
+    matches,
     match,
     balls,
     predictions,
@@ -18,13 +21,39 @@ export function MatchCentrePage() {
     loading,
     error,
     refreshAll,
-    refreshPredictions,
-    connection
+    refreshMatch,
+    refreshPredictions
   } = useMatch();
 
   const [bucket, setBucket] = useState<PredictionBucket>("6-10");
   const [pickMessage, setPickMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [activeTab, setActiveTab] = useState<"live" | "scorecard" | "xi">("live");
+  const liveTabRef = useRef<HTMLButtonElement | null>(null);
+  const scorecardTabRef = useRef<HTMLButtonElement | null>(null);
+  const xiTabRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (activeTab === "scorecard" || activeTab === "xi") {
+      void refreshMatch();
+    }
+  }, [activeTab, match?.lastSeq, refreshMatch]);
+
+  const handleTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
+    const order: Array<"live" | "scorecard" | "xi"> = ["live", "scorecard", "xi"];
+    const refs = { live: liveTabRef, scorecard: scorecardTabRef, xi: xiTabRef };
+    const idx = order.indexOf(activeTab);
+    let next: "live" | "scorecard" | "xi" | null = null;
+    if (e.key === "ArrowRight") next = order[(idx + 1) % order.length] ?? null;
+    else if (e.key === "ArrowLeft") next = order[(idx - 1 + order.length) % order.length] ?? null;
+    else if (e.key === "Home") next = "live";
+    else if (e.key === "End") next = "xi";
+    if (next) {
+      e.preventDefault();
+      setActiveTab(next);
+      refs[next].current?.focus();
+    }
+  };
 
   const currentOverBalls = useMemo(() => {
     if (!match || balls.length === 0) return [];
@@ -153,8 +182,21 @@ export function MatchCentrePage() {
 
   const openOver = predictions?.openOver ?? null;
   const slotsRemaining = Math.max(0, 6 - legalInCurrentOver);
+  const activeMatchMeta = matches.find((m) => m.id === match.id);
   const currentBattingCode =
-    match.currentInnings === 2 ? "2nd inn" : match.innings1Score.teamCode;
+    match.currentInnings === 2
+      ? match.innings2Score?.teamCode ?? activeMatchMeta?.battingTeam.code ?? "BAT"
+      : match.innings1Score.teamCode;
+  const currentBattingName =
+    match.currentInnings === 2
+      ? match.innings2Score?.teamName ?? activeMatchMeta?.battingTeam.name ?? "Chasing side"
+      : match.innings1Score.teamName;
+  const statusLabel =
+    match.status === "live"
+      ? "Live match"
+      : match.status === "completed"
+        ? "Final"
+        : "Upcoming";
 
   return (
     <>
@@ -167,16 +209,21 @@ export function MatchCentrePage() {
               {match.title} · {match.format} · {match.currentInnings === 2 ? "2nd innings" : "1st innings"}
               {match.target !== null ? ` · Target ${match.target}` : ""}
             </span>
-            <span className="mono" style={{ color: "var(--hdr-text-2)" }}>
-              seq {connection.kind === "live" || connection.kind === "syncing" ? connection.lastSeq : match.lastSeq}
-            </span>
+            <div className="row" style={{ gap: 10 }}>
+              <span className="match-status-label">{statusLabel}</span>
+              <Link className="match-switch-link" to="/matches">
+                All matches
+              </Link>
+            </div>
           </div>
+          {match.toss?.summary && <p className="toss-line">{match.toss.summary}</p>}
 
           <div className="score-grid">
             <div>
               {match.currentInnings === 2 && (
                 <div className="team-line">
                   <span className="team-name muted">
+                    <TeamFlag code={match.innings1Score.teamCode} />
                     <span className="team-abbr" aria-hidden="true">
                       {match.innings1Score.teamCode}
                     </span>
@@ -193,10 +240,11 @@ export function MatchCentrePage() {
 
               <div className="team-line">
                 <span className="team-name">
+                  <TeamFlag code={currentBattingCode} />
                   <span className="team-abbr batting" aria-hidden="true">
-                    {match.currentInnings === 2 ? "BAT" : currentBattingCode}
+                    {currentBattingCode}
                   </span>
-                  {match.currentInnings === 2 ? "Chasing side" : match.innings1Score.teamName}
+                  {currentBattingName}
                 </span>
                 <span>
                   <span className="score-figure" aria-live="polite">
@@ -206,7 +254,12 @@ export function MatchCentrePage() {
                 </span>
               </div>
 
-              {match.currentInnings === 2 &&
+              {match.status === "completed" ? (
+                <p className="result-banner" role="status">
+                  {match.result?.summary ?? "Match completed — official result unavailable."}
+                </p>
+              ) : (
+                match.currentInnings === 2 &&
                 match.score.runsNeeded !== null &&
                 match.score.ballsRemaining !== null && (
                   <>
@@ -226,7 +279,8 @@ export function MatchCentrePage() {
                       <span style={{ width: `${chasePct.toFixed(1)}%` }} />
                     </div>
                   </>
-                )}
+                )
+              )}
             </div>
 
             <div>
@@ -252,12 +306,13 @@ export function MatchCentrePage() {
                   This over
                 </span>
                 <div className="over-balls" role="group" aria-labelledby="this-over-label">
-                  {currentOverBalls.map((ball) => {
+                  {currentOverBalls.map((ball, idx) => {
                     const badge = describeBallBadge(ball);
+                    const isLatest = idx === currentOverBalls.length - 1;
                     return (
                       <span
                         key={ball.seq}
-                        className={badge.className}
+                        className={`${badge.className}${isLatest ? " is-latest" : ""}`}
                         role="img"
                         title={badge.ariaLabel}
                         aria-label={badge.ariaLabel}
@@ -277,7 +332,53 @@ export function MatchCentrePage() {
       </section>
 
       <main id="main" className="page">
-        <div className="split match-grid">
+        <div className="centre-tabs" role="tablist" aria-label="Match centre views">
+          <button
+            ref={liveTabRef}
+            id="tab-live"
+            type="button"
+            role="tab"
+            className={`centre-tab${activeTab === "live" ? " is-active" : ""}`}
+            aria-selected={activeTab === "live"}
+            aria-controls="panel-live"
+            tabIndex={activeTab === "live" ? 0 : -1}
+            onClick={() => setActiveTab("live")}
+            onKeyDown={handleTabKeyDown}
+          >
+            Live
+          </button>
+          <button
+            ref={scorecardTabRef}
+            id="tab-scorecard"
+            type="button"
+            role="tab"
+            className={`centre-tab${activeTab === "scorecard" ? " is-active" : ""}`}
+            aria-selected={activeTab === "scorecard"}
+            aria-controls="panel-scorecard"
+            tabIndex={activeTab === "scorecard" ? 0 : -1}
+            onClick={() => setActiveTab("scorecard")}
+            onKeyDown={handleTabKeyDown}
+          >
+            Scorecard
+          </button>
+          <button
+            ref={xiTabRef}
+            id="tab-xi"
+            type="button"
+            role="tab"
+            className={`centre-tab${activeTab === "xi" ? " is-active" : ""}`}
+            aria-selected={activeTab === "xi"}
+            aria-controls="panel-xi"
+            tabIndex={activeTab === "xi" ? 0 : -1}
+            onClick={() => setActiveTab("xi")}
+            onKeyDown={handleTabKeyDown}
+          >
+            Playing XI
+          </button>
+        </div>
+
+        {activeTab === "live" && (
+        <div id="panel-live" role="tabpanel" aria-labelledby="tab-live" className="split match-grid">
           <div className="stack">
             <section className="sheet order-crease" aria-labelledby="crease-title">
               <div className="sheet-head">
@@ -350,10 +451,9 @@ export function MatchCentrePage() {
                         <span style={{ fontWeight: 600, fontSize: 12.5 }}>
                           Innings {sum.innings}
                         </span>
-                        <span className="sheet-meta mono">
-                          seq {sum.asOfSeq}
-                          {formatTime(sum.generatedAt) ? ` · ${formatTime(sum.generatedAt)}` : ""}
-                          {` · ${sum.source === "llm" ? "AI" : "Fallback"}`}
+                        <span className="sheet-meta">
+                          {formatTime(sum.generatedAt) ? `${formatTime(sum.generatedAt)} · ` : ""}
+                          {sum.source === "llm" ? "AI summary" : "Match summary"}
                         </span>
                       </div>
                       <ul className="summary-list">
@@ -386,9 +486,18 @@ export function MatchCentrePage() {
                 balls.map((ball, idx) => {
                   const badge = describeBallBadge(ball);
                   const prev = balls[idx - 1];
+                  const showInningsDivider = prev && prev.innings !== ball.innings;
                   const showOverDivider = prev && prev.over !== ball.over && prev.innings === ball.innings;
                   return (
                     <div key={ball.seq}>
+                      {showInningsDivider && (
+                        <div className="over-divider">
+                          <span>End of innings {ball.innings}</span>
+                          <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                            {ball.scoreSnapshot.runs}/{ball.scoreSnapshot.wickets} ({ball.scoreSnapshot.overs} ov)
+                          </span>
+                        </div>
+                      )}
                       {showOverDivider && (
                         <div className="over-divider">
                           <span>End of over {ball.over}</span>
@@ -397,7 +506,7 @@ export function MatchCentrePage() {
                           </span>
                         </div>
                       )}
-                      <article className="ball-row">
+                      <article className={`ball-row${idx === 0 ? " is-latest" : ""}`}>
                         <span className="over-ref">{ball.overDisplay}</span>
                         <span
                           className={badge.className}
@@ -449,7 +558,7 @@ export function MatchCentrePage() {
                   <>
                     <BucketPicker
                       label={`Over ${openOver.over} runs bracket`}
-                      value={bucket}
+                      value={user ? bucket : null}
                       onChange={setBucket}
                       distribution={openOver.distribution}
                       disabled={!user || submitting}
@@ -553,12 +662,28 @@ export function MatchCentrePage() {
             </section>
           </aside>
         </div>
+        )}
+
+        {activeTab === "scorecard" && (
+          <div id="panel-scorecard" role="tabpanel" aria-labelledby="tab-scorecard">
+            <ScorecardPanel scorecard={match.scorecard} />
+          </div>
+        )}
+
+        {activeTab === "xi" && (
+          <div id="panel-xi" role="tabpanel" aria-labelledby="tab-xi">
+            <PlayingXIPanel playingXI={match.playingXI} />
+          </div>
+        )}
 
         <footer className="footnote">
-          <span>Live data from Krikbuzz API</span>
-          <span className="mono">
-            /ws?matchId={match.id}&amp;since={match.lastSeq}
-          </span>
+          <span>Krikbuzz · Live Cricket Scoreboard</span>
+          <nav className="footnote-links" aria-label="Footer navigation">
+            <Link to="/matches">Matches</Link>
+            <Link to="/predictions">Predictions</Link>
+            <Link to="/chat">Chat &amp; ask</Link>
+            <Link to="/account">Account</Link>
+          </nav>
         </footer>
       </main>
     </>

@@ -16,7 +16,14 @@ export interface AiProvider {
 
 function fallbackBallCommentary(ball: BallEvent): string {
   if (ball.isWicket) {
-    return `${ball.bowler} strikes! ${ball.outBatter ?? ball.batter} is out (${ball.dismissalType}) on ${ball.overDisplay}, score ${ball.scoreSnapshot.runs}/${ball.scoreSnapshot.wickets}.`;
+    const outBatter = ball.outBatter ?? ball.batter;
+    if (ball.dismissalType === "run_out") {
+      return `WICKET! ${outBatter} is run out on ${ball.overDisplay}, score ${ball.scoreSnapshot.runs}/${ball.scoreSnapshot.wickets}.`;
+    }
+    if (ball.dismissalType === "caught") {
+      return `${ball.bowler} strikes! ${outBatter} is caught (fielder not recorded) on ${ball.overDisplay}, score ${ball.scoreSnapshot.runs}/${ball.scoreSnapshot.wickets}.`;
+    }
+    return `${ball.bowler} strikes! ${outBatter} is out (${ball.dismissalType}) on ${ball.overDisplay}, score ${ball.scoreSnapshot.runs}/${ball.scoreSnapshot.wickets}.`;
   }
   if (ball.extrasType === "wide") {
     return `${ball.bowler} strays down the side for a wide (${ball.runsExtras} extra).`;
@@ -34,6 +41,121 @@ function fallbackBallCommentary(ball: BallEvent): string {
     return `Dot ball from ${ball.bowler} to ${ball.batter} on ${ball.overDisplay}.`;
   }
   return `${ball.batter} takes ${ball.runsTotal} run${ball.runsTotal === 1 ? "" : "s"} off ${ball.bowler} (${ball.scoreSnapshot.runs}/${ball.scoreSnapshot.wickets}).`;
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function nameTokensForMatch(name: string): string[] {
+  const tokens = [name.trim()];
+  // Also allow surname / non-initial parts (e.g. "Du Plessis", "Plessis" for "F. Du Plessis")
+  const withoutInitial = name.replace(/^[A-Z]\.\s*/i, "").trim();
+  if (withoutInitial.length >= 3 && withoutInitial !== name.trim()) {
+    tokens.push(withoutInitial);
+  }
+  const parts = withoutInitial.split(/\s+/).filter((p) => p.length >= 3);
+  const last = parts[parts.length - 1];
+  if (last && !tokens.includes(last)) {
+    tokens.push(last);
+  }
+  return tokens;
+}
+
+function textMentionsName(text: string, name: string): boolean {
+  return nameTokensForMatch(name).some((token) =>
+    new RegExp(`\\b${escapeRegExp(token)}\\b`, "i").test(text)
+  );
+}
+
+const WICKET_SIGNAL_PATTERN =
+  /\b(out|wicket|dismissed|bowled|caught|lbw|stumped|run[- ]?out|hit[- ]?wicket|departs|gone|strikes|trapped|cleans up)\b/i;
+
+const CONTRADICTORY_DISMISSAL_PATTERNS: Record<
+  Exclude<BallEvent["dismissalType"], "none">,
+  RegExp[]
+> = {
+  run_out: [/\b(bowled|caught|lbw|stumped|hit[- ]?wicket|strikes)\b/i, /\bc\s+[A-Z]/],
+  caught: [/\b(bowled|lbw|stumped|run[- ]?out|hit[- ]?wicket)\b/i],
+  bowled: [/\b(caught|lbw|stumped|run[- ]?out|hit[- ]?wicket)\b/i, /\bc\s+[A-Z]/],
+  lbw: [/\b(bowled|caught|stumped|run[- ]?out|hit[- ]?wicket)\b/i, /\bc\s+[A-Z]/],
+  stumped: [/\b(bowled|caught|lbw|run[- ]?out|hit[- ]?wicket)\b/i, /\bc\s+[A-Z]/],
+  hit_wicket: [/\b(bowled|caught|lbw|stumped|run[- ]?out)\b/i, /\bc\s+[A-Z]/]
+};
+
+/**
+ * Ensure LLM-generated commentary never contradicts the authoritative BallEvent
+ * (dismissed batter, dismissal type, wicket/non-wicket state, or team score).
+ */
+export function isCommentaryConsistentWithBall(text: string, ball: BallEvent): boolean {
+  const trimmed = text.trim();
+  if (!trimmed) return false;
+
+  // Cross-check any explicit "runs/wickets" score token against scoreSnapshot
+  const expectedScore = `${ball.scoreSnapshot.runs}/${ball.scoreSnapshot.wickets}`;
+  const scoreMatches = trimmed.match(/\b\d{1,3}\/\d{1,2}\b/g) ?? [];
+  for (const found of scoreMatches) {
+    if (found !== expectedScore) {
+      return false;
+    }
+  }
+
+  if (!ball.isWicket) {
+    if (WICKET_SIGNAL_PATTERN.test(trimmed)) return false;
+    if (/\bc\s+[A-Z][\w.]*\s+b\s+[A-Z]/i.test(trimmed)) return false;
+    if (/\bb\s+[A-Z][\w.]*/.test(trimmed)) return false;
+
+    if (ball.runsTotal === 0 && ball.extrasType === "none") {
+      if (/\b(four|six|boundary|wide|no[- ]?ball)\b/i.test(trimmed)) return false;
+    }
+    if (ball.runsBatter === 4 && /\b(dot ball|six)\b/i.test(trimmed)) return false;
+    if (ball.runsBatter === 6 && /\b(dot ball|four)\b/i.test(trimmed)) return false;
+    return true;
+  }
+
+  // Wicket ball: dismissed batter MUST be named
+  const outBatter = ball.outBatter ?? ball.batter;
+  if (!textMentionsName(trimmed, outBatter)) {
+    return false;
+  }
+
+  const dismissalType = ball.dismissalType;
+  if (dismissalType && dismissalType !== "none") {
+    for (const pattern of CONTRADICTORY_DISMISSAL_PATTERNS[dismissalType]) {
+      if (pattern.test(trimmed)) {
+        return false;
+      }
+    }
+
+    if (dismissalType === "run_out") {
+      if (!/\brun[- ]?out\b/i.test(trimmed)) return false;
+      // Do not credit the bowler for a run out
+      if (/\b(b\s+[A-Z]|bowled by|wicket for|takes the wicket)\b/i.test(trimmed)) {
+        return false;
+      }
+      // On a non-striker run out, reject if striker is directly labelled as run out
+      if (outBatter !== ball.batter) {
+        const strikerPattern = new RegExp(
+          `\\b(?:${nameTokensForMatch(ball.batter).map(escapeRegExp).join("|")})\\b(?:\\s+is)?\\s+run[- ]?out\\b`,
+          "i"
+        );
+        if (strikerPattern.test(trimmed)) {
+          return false;
+        }
+      }
+    }
+
+    if (dismissalType === "caught") {
+      // Without fielder data, never label the bowler as the catcher (e.g. "c P. Chawla b P. Chawla")
+      const bowlerTokens = nameTokensForMatch(ball.bowler).map(escapeRegExp).join("|");
+      const bowlerAsCatcher = new RegExp(`\\bc(?:\\s*\\(|\\s+)(?:${bowlerTokens})\\b`, "i");
+      if (bowlerAsCatcher.test(trimmed) || /\bc\s*&\s*b\b/i.test(trimmed)) {
+        return false;
+      }
+    }
+  }
+
+  return true;
 }
 
 function fallbackInningsHighlights(
@@ -413,22 +535,32 @@ export function createAiProvider(config: AppConfig): AiProvider {
       const promptData = JSON.stringify({
         overDisplay: ball.overDisplay,
         batter: ball.batter,
+        nonStriker: ball.nonStriker,
         bowler: ball.bowler,
         runsBatter: ball.runsBatter,
         runsExtras: ball.runsExtras,
+        runsTotal: ball.runsTotal,
         extrasType: ball.extrasType,
         isWicket: ball.isWicket,
         dismissalType: ball.dismissalType,
+        outBatter: ball.outBatter,
         score: ball.scoreSnapshot
       });
       const { text: llm, outcome } = await callLlmText({
         config,
         systemPrompt:
-          'Write exactly one crisp cricket commentary sentence using only the supplied JSON fields. Never invent player stats or facts not in the JSON. Describe the runs exactly as given: runsBatter 4 is a FOUR, 6 is a SIX, 0 without a wicket or extra is a dot ball, and any other number is that many runs (never "a single" unless runsBatter is 1).',
+          'Write exactly one crisp cricket commentary sentence using only the supplied JSON fields. Never invent player stats, wickets, fielders, or facts not in the JSON. If isWicket is false, never mention a wicket or dismissal. If isWicket is true, name outBatter as the dismissed batter (for run_out, outBatter may be the nonStriker and no bowler is credited; for caught, do not name the bowler as catcher because fielder data is unavailable). Describe the runs exactly as given: runsBatter 4 is a FOUR, 6 is a SIX, 0 without a wicket or extra is a dot ball, and any other number is that many runs (never "a single" unless runsBatter is 1).',
         userPrompt: promptData
       });
       if (llm) {
-        return llm.split(/\r?\n/)[0]?.trim() || fallbackBallCommentary(ball);
+        const line = llm.split(/\r?\n/)[0]?.trim() || "";
+        if (line && isCommentaryConsistentWithBall(line, ball)) {
+          return line;
+        }
+        console.log(
+          `[ai] ball commentary rejected for contradicting BallEvent (provider=${outcome.provider ?? "none"}, seq=${ball.seq})`
+        );
+        return fallbackBallCommentary(ball);
       }
       if (outcome.usedFallback) {
         console.log(

@@ -3,13 +3,20 @@ import { z } from "zod";
 import type { AiProvider } from "../ai/provider.js";
 import { requireAuth, requireCurrentRole } from "../auth/security.js";
 import type { AppConfig } from "../config.js";
-import { computeInningsState } from "../domain/cricket.js";
+import {
+  buildInningsScorecard,
+  computeInningsState,
+  computeMatchResult,
+  getPlayingXI
+} from "../domain/cricket.js";
 import { getNextOpenPredictionOver } from "../domain/predictions.js";
 import {
   AppError,
   MatchStatusSchema,
   SimulateBodySchema,
-  type MatchRecord
+  type MatchRecord,
+  type MatchResult,
+  type TossInfo
 } from "../domain/types.js";
 import { ingestSimulatedDelivery } from "../simulator/demoSimulator.js";
 import type { ApiStore, RealtimeBus } from "../store/types.js";
@@ -31,6 +38,8 @@ type MatchListItem = {
   status: MatchRecord["status"];
   currentInnings: 1 | 2;
   target: number | null;
+  toss: TossInfo | null;
+  result: MatchResult | null;
   lastSeq: number;
   battingTeam: {
     code: string;
@@ -60,6 +69,7 @@ function matchListItemVersion(match: MatchRecord): string {
     match.cycle,
     match.currentInnings,
     match.target,
+    match.toss ?? null,
     match.lastSeq,
     match.team1Code,
     match.team1Name,
@@ -97,6 +107,8 @@ async function buildMatchListItem(store: ApiStore, match: MatchRecord): Promise<
           runRate: 0
         };
 
+  const result = computeMatchResult({ match, innings1: i1, innings2: i2 });
+
   return {
     id: match.id,
     title: match.title,
@@ -104,6 +116,8 @@ async function buildMatchListItem(store: ApiStore, match: MatchRecord): Promise<
     status: match.status,
     currentInnings: match.currentInnings,
     target: match.target,
+    toss: match.toss ?? null,
+    result,
     lastSeq: match.lastSeq,
     battingTeam: {
       code: activeBatting.battingTeamCode,
@@ -217,6 +231,13 @@ export function createMatchesRouter(params: {
         cycleBalls
       });
 
+      const scorecard = [buildInningsScorecard(i1)];
+      if (i2) {
+        scorecard.push(buildInningsScorecard(i2));
+      }
+
+      const result = computeMatchResult({ match, innings1: i1, innings2: i2 });
+
       res.status(200).json({
         match: {
           id: match.id,
@@ -226,6 +247,20 @@ export function createMatchesRouter(params: {
           cycle: match.cycle,
           currentInnings: match.currentInnings,
           target: match.target,
+          toss: match.toss ?? null,
+          result,
+          playingXI: {
+            team1: {
+              code: match.team1Code,
+              name: match.team1Name,
+              players: getPlayingXI(match.team1Code)
+            },
+            team2: {
+              code: match.team2Code,
+              name: match.team2Name,
+              players: getPlayingXI(match.team2Code)
+            }
+          },
           lastSeq: match.lastSeq,
           score: {
             runs: active.runs,
@@ -245,6 +280,17 @@ export function createMatchesRouter(params: {
             overs: i1.overs,
             runRate: i1.runRate
           },
+          innings2Score: i2
+            ? {
+                teamCode: i2.battingTeamCode,
+                teamName: i2.battingTeamName,
+                runs: i2.runs,
+                wickets: i2.wickets,
+                overs: i2.overs,
+                runRate: i2.runRate
+              }
+            : null,
+          scorecard,
           batters: activeBatters,
           bowler: activeBowler,
           openPredictionOver,

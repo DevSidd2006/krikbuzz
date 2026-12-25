@@ -89,6 +89,9 @@ export const AskBodySchema = z.object({
 });
 export type AskBody = z.infer<typeof AskBodySchema>;
 
+export const OutBatterRoleSchema = z.enum(["striker", "non_striker"]);
+export type OutBatterRole = z.infer<typeof OutBatterRoleSchema>;
+
 export const SimulateBodySchema = z
   .object({
     runsBatter: z.number().int().min(0).max(6).optional(),
@@ -96,6 +99,7 @@ export const SimulateBodySchema = z
     runsExtras: z.number().int().min(0).max(6).optional(),
     isWicket: z.boolean().optional(),
     dismissalType: DismissalTypeSchema.optional(),
+    outBatterRole: OutBatterRoleSchema.optional(),
     reset: z.boolean().optional()
   })
   .default({});
@@ -161,6 +165,48 @@ export interface BallEvent {
   createdAt: string;
 }
 
+export const TossDecisionSchema = z.enum(["bat", "field"]);
+export type TossDecision = z.infer<typeof TossDecisionSchema>;
+
+export interface TossInfo {
+  winnerCode: string;
+  winnerName: string;
+  decision: TossDecision;
+  summary: string;
+}
+
+export interface FallOfWicket {
+  wicketNumber: number;
+  batter: string;
+  dismissalType: DismissalType;
+  bowler: string | null;
+  runs: number;
+  score: string;
+  overDisplay: string;
+  legalBalls: number;
+}
+
+export interface MatchResult {
+  outcome: "win" | "tie";
+  winnerCode: string | null;
+  winnerName: string | null;
+  winBy: "runs" | "wickets" | null;
+  margin: number | null;
+  ballsRemaining: number | null;
+  summary: string;
+}
+
+export interface PlayingXITeam {
+  code: string;
+  name: string;
+  players: string[];
+}
+
+export interface PlayingXI {
+  team1: PlayingXITeam;
+  team2: PlayingXITeam;
+}
+
 export interface MatchRecord {
   id: string;
   title: string;
@@ -174,6 +220,7 @@ export interface MatchRecord {
   team2Code: string;
   team2Name: string;
   target: number | null;
+  toss?: TossInfo | null;
   lastSeq: number;
   updatedAt: string;
 }
@@ -204,6 +251,8 @@ export interface InningsState {
   innings: 1 | 2;
   battingTeamCode: string;
   battingTeamName: string;
+  bowlingTeamCode: string;
+  bowlingTeamName: string;
   runs: number;
   wickets: number;
   legalBalls: number;
@@ -226,7 +275,9 @@ export interface InningsState {
   currentBowler: string;
   nextBatterIndex: number;
   batters: BatterStats[];
+  yetToBat: string[];
   bowlers: BowlerStats[];
+  fallOfWickets: FallOfWicket[];
   lastWicket: {
     batter: string;
     dismissalType: DismissalType;
@@ -236,6 +287,26 @@ export interface InningsState {
   } | null;
   completed: boolean;
   completionReason: "all_out" | "overs_completed" | "target_reached" | null;
+}
+
+export interface InningsScorecard {
+  innings: 1 | 2;
+  battingTeamCode: string;
+  battingTeamName: string;
+  bowlingTeamCode: string;
+  bowlingTeamName: string;
+  runs: number;
+  wickets: number;
+  legalBalls: number;
+  overs: string;
+  runRate: number;
+  extras: InningsState["extras"];
+  batters: BatterStats[];
+  yetToBat: string[];
+  bowlers: BowlerStats[];
+  fallOfWickets: FallOfWicket[];
+  completed: boolean;
+  completionReason: InningsState["completionReason"];
 }
 
 export interface PredictionRecord {

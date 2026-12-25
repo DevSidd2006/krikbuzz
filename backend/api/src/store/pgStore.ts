@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { Pool } from "pg";
+import { buildTossInfo } from "../domain/cricket.js";
 import { scorePrediction } from "../domain/predictions.js";
 import {
   AppError,
@@ -11,7 +12,8 @@ import {
   type PredictionBucket,
   type PredictionRecord,
   type PublicUser,
-  type StoredUser
+  type StoredUser,
+  type TossDecision
 } from "../domain/types.js";
 import type {
   ApiStore,
@@ -24,6 +26,13 @@ import type {
 } from "./types.js";
 
 function mapMatchRow(row: Record<string, unknown>): MatchRecord {
+  const tossWinnerCode = row.toss_winner_code ? String(row.toss_winner_code) : null;
+  const tossWinnerName = row.toss_winner_name ? String(row.toss_winner_name) : null;
+  const tossDecision =
+    row.toss_decision === "bat" || row.toss_decision === "field"
+      ? (row.toss_decision as TossDecision)
+      : null;
+
   return {
     id: String(row.id),
     title: String(row.title),
@@ -37,6 +46,10 @@ function mapMatchRow(row: Record<string, unknown>): MatchRecord {
     team2Code: String(row.team2_code),
     team2Name: String(row.team2_name),
     target: row.target === null ? null : Number(row.target),
+    toss:
+      tossWinnerCode && tossWinnerName && tossDecision
+        ? buildTossInfo(tossWinnerCode, tossWinnerName, tossDecision)
+        : null,
     lastSeq: Number(row.last_seq),
     updatedAt: new Date(String(row.updated_at)).toISOString()
   };
@@ -106,10 +119,12 @@ export class PgStore implements ApiStore {
     await this.pool.query(
       `INSERT INTO matches (
         id, title, format, max_overs, status, cycle, current_innings,
-        team1_code, team1_name, team2_code, team2_name, target, last_seq
+        team1_code, team1_name, team2_code, team2_name, target, last_seq,
+        toss_winner_code, toss_winner_name, toss_decision
       ) VALUES (
         'demo', 'Bengaluru XI vs Mumbai XI', 'T20', 20, 'live', 1, 1,
-        'BLR', 'Bengaluru XI', 'MUM', 'Mumbai XI', NULL, 0
+        'BLR', 'Bengaluru XI', 'MUM', 'Mumbai XI', NULL, 0,
+        'BLR', 'Bengaluru XI', 'bat'
       )
       ON CONFLICT (id) DO NOTHING;`
     );

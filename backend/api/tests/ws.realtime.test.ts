@@ -92,7 +92,7 @@ describe("WebSocket realtime fan-out, replay, and demo simulator", () => {
 
     await store.ensureSeedData({
       email: "admin@krikbuzz.local",
-      passwordHash: await hashPassword("admin-pass-123"),
+      passwordHash: await hashPassword("test-fixture-admin-pw"),
       name: "Match Admin"
     });
 
@@ -122,7 +122,7 @@ describe("WebSocket realtime fan-out, replay, and demo simulator", () => {
 
     const login = await request(baseHttp)
       .post("/api/auth/login")
-      .send({ email: "admin@krikbuzz.local", password: "admin-pass-123" });
+      .send({ email: "admin@krikbuzz.local", password: "test-fixture-admin-pw" });
     const adminToken = login.body.token as string;
 
     return { baseHttp, baseWs, adminToken, store, bus, aiProvider };

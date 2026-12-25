@@ -10,7 +10,7 @@ const RANGE_LABELS: Record<PredictionBucket, string> = {
 
 interface BucketPickerProps {
   label: string;
-  value: PredictionBucket;
+  value: PredictionBucket | null;
   onChange: (bucket: PredictionBucket) => void;
   distribution?: Record<PredictionBucket, number>;
   disabled?: boolean;
@@ -52,6 +52,7 @@ export function BucketPicker({ label, value, onChange, distribution, disabled }:
       {BUCKETS.map((bucket, index) => {
         const selected = value === bucket;
         const pct = distribution ? distribution[bucket] : null;
+        const isTabStop = !disabled && (selected || (value === null && index === 0));
         return (
           <button
             key={bucket}
@@ -62,7 +63,7 @@ export function BucketPicker({ label, value, onChange, distribution, disabled }:
             role="radio"
             aria-checked={selected}
             aria-label={`${RANGE_LABELS[bucket]} runs${pct !== null ? `, ${pct}% of picks` : ""}`}
-            tabIndex={disabled ? -1 : selected ? 0 : -1}
+            tabIndex={isTabStop ? 0 : -1}
             disabled={disabled}
             className={`bucket-opt${selected ? " selected" : ""}`}
             onClick={() => onChange(bucket)}

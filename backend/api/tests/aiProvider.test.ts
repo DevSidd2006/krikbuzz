@@ -479,4 +479,135 @@ describe("AI provider: Groq primary with OpenRouter failover", () => {
       grounded: true
     });
   });
+
+  it("rejects non-striker run-out commentary that names the striker and sends outBatter/nonStriker to LLM", async () => {
+    const runOutBall: BallEvent = {
+      ...sampleBall,
+      seq: 95,
+      over: 16,
+      ballInOver: 5,
+      overDisplay: "15.5",
+      batter: "C. Green",
+      nonStriker: "F. Du Plessis",
+      bowler: "J. Bumrah",
+      runsBatter: 0,
+      runsExtras: 0,
+      runsTotal: 0,
+      isWicket: true,
+      dismissalType: "run_out",
+      outBatter: "F. Du Plessis",
+      scoreSnapshot: { runs: 125, wickets: 4, overs: "15.5", runRate: 7.89 }
+    };
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      nvidiaOk("C. Green run out 0, score 125/4.")
+    );
+
+    const provider = createAiProvider(makeConfig());
+    const result = await provider.generateBallCommentary(runOutBall);
+
+    // Prompt must include authoritative nonStriker & outBatter
+    const reqBody = readRequestBody(fetchSpy.mock.calls[0]);
+    const userMsg = (reqBody.messages as Array<{ role: string; content: string }>).find(
+      (m) => m.role === "user"
+    );
+    expect(userMsg?.content).toContain('"outBatter":"F. Du Plessis"');
+    expect(userMsg?.content).toContain('"nonStriker":"F. Du Plessis"');
+
+    // Rejected hallucination falls back to authoritative non-striker run-out text without bowler credit
+    expect(result).toContain("F. Du Plessis");
+    expect(result).toContain("run out");
+    expect(result).not.toContain("C. Green");
+    expect(result).not.toContain("J. Bumrah");
+    expect(result).toContain("125/4");
+  });
+
+  it("rejects dot-ball commentary that hallucinates a caught wicket or wrong score", async () => {
+    const dotBall: BallEvent = {
+      ...sampleBall,
+      seq: 114,
+      over: 19,
+      ballInOver: 6,
+      overDisplay: "18.6",
+      batter: "D. Karthik",
+      nonStriker: "M. Lomror",
+      bowler: "P. Chawla",
+      runsBatter: 0,
+      runsExtras: 0,
+      runsTotal: 0,
+      isWicket: false,
+      dismissalType: "none",
+      outBatter: null,
+      scoreSnapshot: { runs: 145, wickets: 3, overs: "18.6", runRate: 7.63 }
+    };
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      nvidiaOk("D. Karthik c P. Chawla b P. Chawla 0, score 145/4.")
+    );
+
+    const provider = createAiProvider(makeConfig());
+    const result = await provider.generateBallCommentary(dotBall);
+
+    expect(result).toBe("Dot ball from P. Chawla to D. Karthik on 18.6.");
+    expect(result.toLowerCase()).not.toContain("caught");
+    expect(result).not.toContain("145/4");
+  });
+
+  it("rejects caught commentary that labels the bowler as the catcher without fielder data", async () => {
+    const caughtBall: BallEvent = {
+      ...sampleBall,
+      seq: 42,
+      over: 7,
+      ballInOver: 2,
+      overDisplay: "6.2",
+      batter: "D. Karthik",
+      nonStriker: "M. Lomror",
+      bowler: "P. Chawla",
+      runsBatter: 0,
+      runsExtras: 0,
+      runsTotal: 0,
+      isWicket: true,
+      dismissalType: "caught",
+      outBatter: "D. Karthik",
+      scoreSnapshot: { runs: 54, wickets: 3, overs: "6.2", runRate: 8.53 }
+    };
+
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      nvidiaOk("D. Karthik c P. Chawla b P. Chawla on 6.2, 54/3.")
+    );
+
+    const provider = createAiProvider(makeConfig());
+    const result = await provider.generateBallCommentary(caughtBall);
+
+    expect(result).toContain("D. Karthik");
+    expect(result).toContain("fielder not recorded");
+    expect(result).not.toMatch(/c\s+P\.\s*Chawla/i);
+  });
+
+  it("accepts accurate LLM commentary for a non-striker run out", async () => {
+    const runOutBall: BallEvent = {
+      ...sampleBall,
+      seq: 95,
+      over: 16,
+      ballInOver: 5,
+      overDisplay: "15.5",
+      batter: "C. Green",
+      nonStriker: "F. Du Plessis",
+      bowler: "J. Bumrah",
+      runsBatter: 0,
+      runsExtras: 0,
+      runsTotal: 0,
+      isWicket: true,
+      dismissalType: "run_out",
+      outBatter: "F. Du Plessis",
+      scoreSnapshot: { runs: 125, wickets: 4, overs: "15.5", runRate: 7.89 }
+    };
+
+    const accurate = "F. Du Plessis is run out at the non-striker's end on 15.5, 125/4.";
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(nvidiaOk(accurate));
+
+    const provider = createAiProvider(makeConfig());
+    const result = await provider.generateBallCommentary(runOutBall);
+    expect(result).toBe(accurate);
+  });
 });

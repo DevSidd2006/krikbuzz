@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildInningsScorecard,
   computeInningsState,
+  computeMatchResult,
+  formatDismissal,
+  getPlayingXI,
   normalizeAndValidateDelivery,
   prepareNextDelivery
 } from "../src/domain/cricket.js";
@@ -154,6 +158,200 @@ describe("Cricket rules engine", () => {
     expect(match.status).toBe("completed");
 
     expect(() => applyBall(match, balls, { runsBatter: 1 })).toThrow(/completed/i);
+  });
+
+  it("tracks fall of wickets, yetToBat, truthful dismissals, and playing XI consistency", () => {
+    const blrXI = getPlayingXI("BLR");
+    const mumXI = getPlayingXI("MUM");
+    expect(blrXI).toHaveLength(11);
+    expect(mumXI).toHaveLength(11);
+    expect(new Set(blrXI).size).toBe(11);
+    expect(new Set(mumXI).size).toBe(11);
+
+    // Defensive copy check
+    blrXI.pop();
+    expect(getPlayingXI("BLR")).toHaveLength(11);
+
+    const match = makeDemoMatch();
+    const balls: BallEvent[] = [];
+
+    applyBall(match, balls, { runsBatter: 4 });
+    applyBall(match, balls, { runsBatter: 0, isWicket: true, dismissalType: "bowled" });
+    applyBall(match, balls, { runsBatter: 1 });
+    applyBall(match, balls, { runsBatter: 0, isWicket: true, dismissalType: "run_out" });
+
+    const state = computeInningsState({ match, innings: 1, cycleBalls: balls });
+    const scorecard = buildInningsScorecard(state);
+
+    expect(scorecard.battingTeamCode).toBe("BLR");
+    expect(scorecard.bowlingTeamCode).toBe("MUM");
+    expect(scorecard.batters.length + scorecard.yetToBat.length).toBe(11);
+    expect(scorecard.bowlers).toHaveLength(1);
+    expect(mumXI).toContain(scorecard.bowlers[0]?.name);
+    expect(scorecard.bowlers[0]?.wickets).toBe(1); // bowled only, not run_out
+
+    expect(scorecard.batters.find((b) => b.name === "V. Kohli")?.dismissal).toBe("b J. Bumrah");
+    expect(scorecard.batters.find((b) => b.name === "F. Du Plessis")?.dismissal).toBe("run out");
+
+    expect(scorecard.fallOfWickets).toEqual([
+      {
+        wicketNumber: 1,
+        batter: "V. Kohli",
+        dismissalType: "bowled",
+        bowler: "J. Bumrah",
+        runs: 4,
+        score: "4/1",
+        overDisplay: "0.2",
+        legalBalls: 2
+      },
+      {
+        wicketNumber: 2,
+        batter: "F. Du Plessis",
+        dismissalType: "run_out",
+        bowler: null,
+        runs: 5,
+        score: "5/2",
+        overDisplay: "0.4",
+        legalBalls: 4
+      }
+    ]);
+  });
+
+  it("does not label bowler as catcher on caught dismissal without fielder data", () => {
+    expect(formatDismissal("caught", "J. Bumrah")).toBe("c (fielder not recorded) b J. Bumrah");
+    expect(formatDismissal("caught", "J. Bumrah")).not.toContain("c (J. Bumrah)");
+  });
+
+  it("supports run out for both striker and non-striker without crediting the bowler in FOW", () => {
+    const match = makeDemoMatch();
+    const balls: BallEvent[] = [];
+
+    // Ball 1: run out non-striker (F. Du Plessis); striker (V. Kohli) stays
+    const nonStrikerOut = applyBall(match, balls, {
+      runsBatter: 0,
+      isWicket: true,
+      dismissalType: "run_out",
+      outBatterRole: "non_striker"
+    });
+    expect(nonStrikerOut.ball.outBatter).toBe("F. Du Plessis");
+
+    const afterFirst = computeInningsState({ match, innings: 1, cycleBalls: balls });
+    expect(afterFirst.striker).toBe("V. Kohli");
+    expect(afterFirst.nonStriker).toBe("R. Patidar");
+    expect(afterFirst.batters.find((b) => b.name === "F. Du Plessis")?.out).toBe(true);
+    expect(afterFirst.batters.find((b) => b.name === "F. Du Plessis")?.dismissal).toBe("run out");
+    expect(afterFirst.bowlers[0]?.wickets).toBe(0);
+    expect(afterFirst.fallOfWickets[0]?.bowler).toBeNull();
+
+    // Ball 2: run out striker (V. Kohli); replacement (G. Maxwell) comes in on strike
+    const strikerOut = applyBall(match, balls, {
+      runsBatter: 0,
+      isWicket: true,
+      dismissalType: "run_out",
+      outBatterRole: "striker"
+    });
+    expect(strikerOut.ball.outBatter).toBe("V. Kohli");
+
+    const afterSecond = computeInningsState({ match, innings: 1, cycleBalls: balls });
+    expect(afterSecond.striker).toBe("G. Maxwell");
+    expect(afterSecond.nonStriker).toBe("R. Patidar");
+    expect(afterSecond.batters.find((b) => b.name === "V. Kohli")?.out).toBe(true);
+    expect(afterSecond.batters.find((b) => b.name === "V. Kohli")?.dismissal).toBe("run out");
+    expect(afterSecond.bowlers[0]?.wickets).toBe(0);
+    expect(afterSecond.fallOfWickets).toEqual([
+      {
+        wicketNumber: 1,
+        batter: "F. Du Plessis",
+        dismissalType: "run_out",
+        bowler: null,
+        runs: 0,
+        score: "0/1",
+        overDisplay: "0.1",
+        legalBalls: 1
+      },
+      {
+        wicketNumber: 2,
+        batter: "V. Kohli",
+        dismissalType: "run_out",
+        bowler: null,
+        runs: 0,
+        score: "0/2",
+        overDisplay: "0.2",
+        legalBalls: 2
+      }
+    ]);
+
+    expect(() =>
+      normalizeAndValidateDelivery({
+        runsBatter: 0,
+        isWicket: true,
+        dismissalType: "bowled",
+        outBatterRole: "non_striker"
+      })
+    ).toThrow(/outBatterRole is only valid for run_out/i);
+  });
+
+  it("computes truthful match result margins for runs, wickets, tie, and in-progress", () => {
+    const match = makeDemoMatch({ maxOvers: 1 });
+    const balls: BallEvent[] = [];
+
+    // Innings 1: 12 runs in 1 over
+    for (let i = 0; i < 6; i += 1) {
+      applyBall(match, balls, { runsBatter: 2 });
+    }
+    const i1 = computeInningsState({ match, innings: 1, cycleBalls: balls });
+    expect(computeMatchResult({ match, innings1: i1, innings2: null })).toBeNull();
+
+    // Case A: chasing team wins by wickets with balls remaining
+    const chaseWin = makeDemoMatch({ ...match, currentInnings: 2, target: 13 });
+    const chaseWinBalls = [...balls];
+    applyBall(chaseWin, chaseWinBalls, { runsBatter: 6 });
+    applyBall(chaseWin, chaseWinBalls, { runsBatter: 6 });
+    applyBall(chaseWin, chaseWinBalls, { runsBatter: 4 });
+    const i2Win = computeInningsState({ match: chaseWin, innings: 2, cycleBalls: chaseWinBalls });
+    expect(computeMatchResult({ match: chaseWin, innings1: i1, innings2: i2Win })).toEqual({
+      outcome: "win",
+      winnerCode: "MUM",
+      winnerName: "Mumbai XI",
+      winBy: "wickets",
+      margin: 10,
+      ballsRemaining: 3,
+      summary: "Mumbai XI won by 10 wickets (3 balls remaining)"
+    });
+
+    // Case B: batting-first team wins by runs
+    const defendWin = makeDemoMatch({ ...match, currentInnings: 2, target: 13 });
+    const defendWinBalls = [...balls];
+    for (let i = 0; i < 6; i += 1) {
+      applyBall(defendWin, defendWinBalls, { runsBatter: 1 });
+    }
+    const i2Loss = computeInningsState({ match: defendWin, innings: 2, cycleBalls: defendWinBalls });
+    expect(computeMatchResult({ match: defendWin, innings1: i1, innings2: i2Loss })).toEqual({
+      outcome: "win",
+      winnerCode: "BLR",
+      winnerName: "Bengaluru XI",
+      winBy: "runs",
+      margin: 6,
+      ballsRemaining: null,
+      summary: "Bengaluru XI won by 6 runs"
+    });
+
+    // Case C: tie
+    const tieMatch = makeDemoMatch({ ...match, currentInnings: 2, target: 13 });
+    const tieBalls = [...balls];
+    for (let i = 0; i < 6; i += 1) {
+      applyBall(tieMatch, tieBalls, { runsBatter: 2 });
+    }
+    const i2Tie = computeInningsState({ match: tieMatch, innings: 2, cycleBalls: tieBalls });
+    expect(computeMatchResult({ match: tieMatch, innings1: i1, innings2: i2Tie })).toEqual({
+      outcome: "tie",
+      winnerCode: null,
+      winnerName: null,
+      winBy: null,
+      margin: null,
+      ballsRemaining: null,
+      summary: "Match tied"
+    });
   });
 });
 

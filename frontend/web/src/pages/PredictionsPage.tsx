@@ -136,7 +136,7 @@ export function PredictionsPage() {
                 <>
                   <BucketPicker
                     label={`Runs bracket for over ${openOver.over}`}
-                    value={existingPick?.bucket ?? bucket}
+                    value={user ? (existingPick?.bucket ?? bucket) : null}
                     onChange={setBucket}
                     distribution={openOver.distribution}
                     disabled={!user || Boolean(existingPick) || submitting}
@@ -396,10 +396,8 @@ export function PredictionsPage() {
       </div>
 
       <footer className="footnote">
-        <span>Points only, no wagering</span>
-        <span className="mono">
-          {match ? `POST /api/matches/${match.id}/predictions` : "No active match"}
-        </span>
+        <span>Points only · No real-money wagering</span>
+        <span>{match ? match.title : "No active match"}</span>
       </footer>
     </main>
   );

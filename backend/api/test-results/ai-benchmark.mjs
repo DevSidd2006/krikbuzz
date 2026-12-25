@@ -76,15 +76,19 @@ async function main() {
     method: "POST", headers: authHeaders, body: JSON.stringify({ text: "Go die in a fire" })
   }))();
 
-  const { body: adminLogin } = await api("/api/auth/login", {
-    method: "POST", body: JSON.stringify({ email: "admin@krikbuzz.local", password: "admin-pass-123" })
-  });
+  const adminEmail = process.env.ADMIN_EMAIL ?? "admin@krikbuzz.local";
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  const { body: adminLogin } = adminPassword
+    ? await api("/api/auth/login", {
+        method: "POST", body: JSON.stringify({ email: adminEmail, password: adminPassword })
+      })
+    : { body: {} };
   if (adminLogin.token) {
     await bench("simulate+commentary: 6 runs", async () => api("/api/matches/demo/simulate", {
       method: "POST", headers: { authorization: `Bearer ${adminLogin.token}` }, body: JSON.stringify({ runsBatter: 6 })
     }))();
   } else {
-    console.log("Admin login failed (401 expected if not seeded locally) — skipping commentary test via simulate");
+    console.log("Admin login failed or ADMIN_PASSWORD unset — skipping commentary test via simulate");
   }
 
   const total = Date.now() - startAll;

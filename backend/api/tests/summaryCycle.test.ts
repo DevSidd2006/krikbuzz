@@ -55,7 +55,7 @@ describe("Demo summary visibility across cycle resets", () => {
 
     await store.ensureSeedData({
       email: "admin@krikbuzz.local",
-      passwordHash: await hashPassword("admin-pass-123"),
+      passwordHash: await hashPassword("test-fixture-admin-pw"),
       name: "Match Admin"
     });
 
@@ -116,7 +116,7 @@ describe("Demo summary visibility across cycle resets", () => {
     const app = createApp({ config, store, bus, rateLimiter, aiProvider });
     const admin = await request(app)
       .post("/api/auth/login")
-      .send({ email: "admin@krikbuzz.local", password: "admin-pass-123" });
+      .send({ email: "admin@krikbuzz.local", password: "test-fixture-admin-pw" });
     expect(admin.status).toBe(200);
     const token = admin.body.token as string;
 

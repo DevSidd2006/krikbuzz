@@ -6,8 +6,14 @@ import {
   type BowlerStats,
   type DismissalType,
   type ExtrasType,
+  type FallOfWicket,
+  type InningsScorecard,
   type InningsState,
-  type MatchRecord
+  type MatchRecord,
+  type MatchResult,
+  type OutBatterRole,
+  type TossDecision,
+  type TossInfo
 } from "./types.js";
 
 const TEAM_ROSTERS: Record<string, { batters: string[]; bowlers: string[] }> = {
@@ -41,7 +47,7 @@ const TEAM_ROSTERS: Record<string, { batters: string[]; bowlers: string[] }> = {
       "K. Patel",
       "P. Chawla"
     ],
-    bowlers: ["J. Bumrah", "K. Patel", "H. Pandya", "P. Chawla", "R. Rao"]
+    bowlers: ["J. Bumrah", "K. Patel", "H. Pandya", "P. Chawla", "A. Sharma"]
   }
 };
 
@@ -52,6 +58,42 @@ function getTeamLineup(teamCode: string): { batters: string[]; bowlers: string[]
       bowlers: Array.from({ length: 5 }, (_, i) => `${teamCode} Bowler ${i + 1}`)
     }
   );
+}
+
+export function getPlayingXI(teamCode: string): string[] {
+  return [...getTeamLineup(teamCode).batters];
+}
+
+export function buildTossInfo(
+  winnerCode: string,
+  winnerName: string,
+  decision: TossDecision
+): TossInfo {
+  return {
+    winnerCode,
+    winnerName,
+    decision,
+    summary: `${winnerName} won the toss and elected to ${decision}`
+  };
+}
+
+export function formatDismissal(dismissalType: DismissalType, bowler: string): string {
+  switch (dismissalType) {
+    case "run_out":
+      return "run out";
+    case "bowled":
+      return `b ${bowler}`;
+    case "caught":
+      return `c (fielder not recorded) b ${bowler}`;
+    case "lbw":
+      return `lbw b ${bowler}`;
+    case "stumped":
+      return `st b ${bowler}`;
+    case "hit_wicket":
+      return `hit wicket b ${bowler}`;
+    default:
+      return `${dismissalType} (${bowler})`;
+  }
 }
 
 export function formatOvers(legalBalls: number): string {
@@ -77,6 +119,7 @@ export interface NormalizedDeliveryInput {
   runsExtras: number;
   isWicket: boolean;
   dismissalType: DismissalType;
+  outBatterRole?: OutBatterRole;
 }
 
 export function normalizeAndValidateDelivery(raw: {
@@ -85,6 +128,7 @@ export function normalizeAndValidateDelivery(raw: {
   runsExtras?: number;
   isWicket?: boolean;
   dismissalType?: DismissalType;
+  outBatterRole?: OutBatterRole;
 }): NormalizedDeliveryInput {
   const extrasType: ExtrasType = raw.extrasType ?? "none";
   const runsBatter = raw.runsBatter ?? 0;
@@ -92,6 +136,7 @@ export function normalizeAndValidateDelivery(raw: {
   const runsExtras = raw.runsExtras ?? defaultExtras;
   const isWicket = raw.isWicket ?? false;
   const dismissalType: DismissalType = raw.dismissalType ?? (isWicket ? "caught" : "none");
+  const outBatterRole = raw.outBatterRole;
 
   if (extrasType === "none" && runsExtras > 0) {
     throw new AppError({
@@ -153,12 +198,21 @@ export function normalizeAndValidateDelivery(raw: {
     });
   }
 
+  if (outBatterRole !== undefined && (!isWicket || dismissalType !== "run_out")) {
+    throw new AppError({
+      status: 400,
+      code: "VALIDATION_ERROR",
+      message: "outBatterRole is only valid for run_out dismissals."
+    });
+  }
+
   return {
     runsBatter,
     extrasType,
     runsExtras,
     isWicket,
-    dismissalType
+    dismissalType,
+    ...(outBatterRole !== undefined ? { outBatterRole } : {})
   };
 }
 
@@ -175,6 +229,7 @@ export function computeInningsState(params: {
   const battingCode = innings === 1 ? match.team1Code : match.team2Code;
   const battingName = innings === 1 ? match.team1Name : match.team2Name;
   const bowlingCode = innings === 1 ? match.team2Code : match.team1Code;
+  const bowlingName = innings === 1 ? match.team2Name : match.team1Name;
 
   const battingLineup = getTeamLineup(battingCode).batters;
   const bowlingLineup = getTeamLineup(bowlingCode).bowlers;
@@ -186,6 +241,7 @@ export function computeInningsState(params: {
   const overRunsByNumber: Record<number, number> = {};
   const overBowlerRunsByNumber: Record<number, number> = {};
   const overLegalCountByNumber: Record<number, number> = {};
+  const fallOfWickets: FallOfWicket[] = [];
 
   let striker = battingLineup[0] ?? `${battingCode} Batter 1`;
   let nonStriker = battingLineup[1] ?? `${battingCode} Batter 2`;
@@ -284,13 +340,24 @@ export function computeInningsState(params: {
       const outName = ball.outBatter ?? ball.batter;
       const outStat = ensureBatter(outName);
       outStat.out = true;
-      outStat.dismissal = `${ball.dismissalType} (${ball.bowler})`;
+      outStat.dismissal = formatDismissal(ball.dismissalType, ball.bowler);
+      const teamScore = `${runs}/${wickets}`;
+      fallOfWickets.push({
+        wicketNumber: wickets,
+        batter: outName,
+        dismissalType: ball.dismissalType,
+        bowler: ball.dismissalType === "run_out" ? null : ball.bowler,
+        runs,
+        score: teamScore,
+        overDisplay: ball.overDisplay,
+        legalBalls
+      });
       lastWicket = {
         batter: outName,
         dismissalType: ball.dismissalType,
         bowler: ball.bowler,
         overDisplay: ball.overDisplay,
-        teamScore: `${runs}/${wickets}`
+        teamScore
       };
 
       if (wickets < 10) {
@@ -354,10 +421,16 @@ export function computeInningsState(params: {
     ? Math.max(1, Math.ceil(legalBalls / 6))
     : Math.floor(legalBalls / 6) + 1;
 
+  const batters = Array.from(batterMap.values());
+  const battedNames = new Set(batters.map((b) => b.name));
+  const yetToBat = battingLineup.filter((name) => !battedNames.has(name));
+
   return {
     innings,
     battingTeamCode: battingCode,
     battingTeamName: battingName,
+    bowlingTeamCode: bowlingCode,
+    bowlingTeamName: bowlingName,
     runs,
     wickets,
     legalBalls,
@@ -373,11 +446,90 @@ export function computeInningsState(params: {
     nonStriker,
     currentBowler,
     nextBatterIndex,
-    batters: Array.from(batterMap.values()),
+    batters,
+    yetToBat,
     bowlers: Array.from(bowlerMap.values()),
+    fallOfWickets,
     lastWicket,
     completed,
     completionReason
+  };
+}
+
+export function buildInningsScorecard(state: InningsState): InningsScorecard {
+  return {
+    innings: state.innings,
+    battingTeamCode: state.battingTeamCode,
+    battingTeamName: state.battingTeamName,
+    bowlingTeamCode: state.bowlingTeamCode,
+    bowlingTeamName: state.bowlingTeamName,
+    runs: state.runs,
+    wickets: state.wickets,
+    legalBalls: state.legalBalls,
+    overs: state.overs,
+    runRate: state.runRate,
+    extras: state.extras,
+    batters: state.batters,
+    yetToBat: state.yetToBat,
+    bowlers: state.bowlers,
+    fallOfWickets: state.fallOfWickets,
+    completed: state.completed,
+    completionReason: state.completionReason
+  };
+}
+
+export function computeMatchResult(params: {
+  match: MatchRecord;
+  innings1: InningsState;
+  innings2: InningsState | null;
+}): MatchResult | null {
+  const { match, innings1, innings2 } = params;
+  if (match.status !== "completed" || !innings2) {
+    return null;
+  }
+
+  if (innings2.runs > innings1.runs) {
+    const margin = Math.max(0, 10 - innings2.wickets);
+    const ballsRemaining = Math.max(0, match.maxOvers * 6 - innings2.legalBalls);
+    const wicketLabel = margin === 1 ? "wicket" : "wickets";
+    const ballLabel = ballsRemaining === 1 ? "ball" : "balls";
+    const summary =
+      ballsRemaining > 0
+        ? `${match.team2Name} won by ${margin} ${wicketLabel} (${ballsRemaining} ${ballLabel} remaining)`
+        : `${match.team2Name} won by ${margin} ${wicketLabel}`;
+    return {
+      outcome: "win",
+      winnerCode: match.team2Code,
+      winnerName: match.team2Name,
+      winBy: "wickets",
+      margin,
+      ballsRemaining,
+      summary
+    };
+  }
+
+  if (innings1.runs > innings2.runs) {
+    const margin = innings1.runs - innings2.runs;
+    const runLabel = margin === 1 ? "run" : "runs";
+    return {
+      outcome: "win",
+      winnerCode: match.team1Code,
+      winnerName: match.team1Name,
+      winBy: "runs",
+      margin,
+      ballsRemaining: null,
+      summary: `${match.team1Name} won by ${margin} ${runLabel}`
+    };
+  }
+
+  return {
+    outcome: "tie",
+    winnerCode: null,
+    winnerName: null,
+    winBy: null,
+    margin: null,
+    ballsRemaining: null,
+    summary: "Match tied"
   };
 }
 
@@ -465,7 +617,11 @@ export function prepareNextDelivery(params: {
       batter: activeState.striker,
       nonStriker: activeState.nonStriker,
       bowler: activeState.currentBowler,
-      outBatter: delivery.isWicket ? activeState.striker : null,
+      outBatter: !delivery.isWicket
+        ? null
+        : delivery.dismissalType === "run_out" && delivery.outBatterRole === "non_striker"
+          ? activeState.nonStriker
+          : activeState.striker,
       scoreSnapshot: {
         runs: nextRuns,
         wickets: nextWickets,

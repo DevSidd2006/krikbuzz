@@ -1,6 +1,7 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { useMatch } from "../state/MatchContext";
 import { useTheme } from "../state/ThemeContext";
+import { KrikbuzzLogo } from "./KrikbuzzLogo";
 
 function connectionBadge(state: ReturnType<typeof useMatch>["connection"]) {
   switch (state.kind) {
@@ -21,7 +22,7 @@ function connectionBadge(state: ReturnType<typeof useMatch>["connection"]) {
   }
 }
 
-function NavIcon({ name }: { name: "match" | "predict" | "chat" | "account" }) {
+function NavIcon({ name }: { name: "match" | "matches" | "predict" | "chat" | "account" }) {
   return (
     <svg
       className="nav-icon"
@@ -35,6 +36,13 @@ function NavIcon({ name }: { name: "match" | "predict" | "chat" | "account" }) {
       strokeLinejoin="round"
     >
       {name === "match" && <path d="M3 12h4l2.5-7 5 14 2.5-7H21" />}
+      {name === "matches" && (
+        <>
+          <rect x="3" y="5" width="18" height="4" rx="1" />
+          <rect x="3" y="12" width="18" height="4" rx="1" />
+          <path d="M3 19h12" />
+        </>
+      )}
       {name === "predict" && (
         <>
           <circle cx="12" cy="12" r="9" />
@@ -93,19 +101,14 @@ export function Layout() {
       <header className="topbar">
         <div className="topbar-inner">
           <NavLink className="brand" to="/" aria-label="Krikbuzz Live home">
-            <span className="brand-mark" aria-hidden="true">
-              K
-            </span>
-            <span className="brand-name">Krikbuzz</span>
-            <span className="brand-sub" aria-hidden="true">
-              Live
-            </span>
+            <KrikbuzzLogo className="brand-logo" />
           </NavLink>
 
           <nav className="nav-links" aria-label="Main navigation">
             <NavLink to="/" end>
               Match centre
             </NavLink>
+            <NavLink to="/matches">Matches</NavLink>
             <NavLink to="/predictions">Predictions</NavLink>
             <NavLink to="/chat">Chat &amp; ask</NavLink>
             <NavLink to="/account">Account</NavLink>
@@ -157,6 +160,10 @@ export function Layout() {
         <NavLink to="/" end aria-label="Match centre">
           <NavIcon name="match" />
           <span>Match</span>
+        </NavLink>
+        <NavLink to="/matches" aria-label="Matches">
+          <NavIcon name="matches" />
+          <span>Matches</span>
         </NavLink>
         <NavLink to="/predictions" aria-label="Predictions">
           <NavIcon name="predict" />

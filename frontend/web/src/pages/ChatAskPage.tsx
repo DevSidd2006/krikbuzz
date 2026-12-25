@@ -233,7 +233,7 @@ export function ChatAskPage() {
                     <div className={`notice ${ex.grounded ? "notice-green" : "notice-amber"}`}>
                       <div>{ex.answer}</div>
                       <div className="qa-meta">
-                        {ex.grounded ? `As of delivery seq ${ex.asOfSeq}` : "Not available in match data"}
+                        {ex.grounded ? "Grounded in match data" : "Not available in match data"}
                       </div>
                     </div>
                   </div>
@@ -296,10 +296,8 @@ export function ChatAskPage() {
       </div>
 
       <footer className="footnote">
-        <span>Moderation enforced on server</span>
-        <span className="mono">
-          {match ? `POST /api/matches/${match.id}/chat · /ask` : "No active match"}
-        </span>
+        <span>Community guidelines enforced</span>
+        <span>{match ? match.title : "No active match"}</span>
       </footer>
     </main>
   );

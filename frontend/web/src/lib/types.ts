@@ -101,6 +101,88 @@ export const BowlerStatsSchema = z.object({
 });
 export type BowlerStats = z.infer<typeof BowlerStatsSchema>;
 
+export const TossInfoSchema = z.object({
+  winnerCode: z.string(),
+  winnerName: z.string(),
+  decision: z.enum(["bat", "field"]),
+  summary: z.string()
+});
+export type TossInfo = z.infer<typeof TossInfoSchema>;
+
+export const MatchResultSchema = z.object({
+  outcome: z.enum(["win", "tie"]),
+  winnerCode: z.string().nullable(),
+  winnerName: z.string().nullable(),
+  winBy: z.enum(["runs", "wickets"]).nullable(),
+  margin: z.number().nullable(),
+  ballsRemaining: z.number().nullable(),
+  summary: z.string()
+});
+export type MatchResult = z.infer<typeof MatchResultSchema>;
+
+export const PlayingXITeamSchema = z.object({
+  code: z.string(),
+  name: z.string(),
+  players: z.array(z.string())
+});
+export type PlayingXITeam = z.infer<typeof PlayingXITeamSchema>;
+
+export const PlayingXISchema = z.object({
+  team1: PlayingXITeamSchema,
+  team2: PlayingXITeamSchema
+});
+export type PlayingXI = z.infer<typeof PlayingXISchema>;
+
+export const Innings2ScoreSchema = z.object({
+  teamCode: z.string(),
+  teamName: z.string(),
+  runs: z.number(),
+  wickets: z.number(),
+  overs: z.string(),
+  runRate: z.number()
+});
+
+export const ScorecardExtrasSchema = z.object({
+  total: z.number(),
+  wides: z.number(),
+  noBalls: z.number(),
+  byes: z.number(),
+  legByes: z.number()
+});
+
+export const FallOfWicketSchema = z.object({
+  wicketNumber: z.number(),
+  batter: z.string(),
+  dismissalType: DismissalTypeSchema,
+  bowler: z.string().nullable().optional(),
+  runs: z.number(),
+  score: z.string(),
+  overDisplay: z.string(),
+  legalBalls: z.number()
+});
+export type FallOfWicket = z.infer<typeof FallOfWicketSchema>;
+
+export const ScorecardInningsSchema = z.object({
+  innings: z.union([z.literal(1), z.literal(2)]),
+  battingTeamCode: z.string(),
+  battingTeamName: z.string(),
+  bowlingTeamCode: z.string(),
+  bowlingTeamName: z.string(),
+  runs: z.number(),
+  wickets: z.number(),
+  legalBalls: z.number(),
+  overs: z.string(),
+  runRate: z.number(),
+  extras: ScorecardExtrasSchema,
+  batters: z.array(BatterStatsSchema),
+  yetToBat: z.array(z.string()),
+  bowlers: z.array(BowlerStatsSchema),
+  fallOfWickets: z.array(FallOfWicketSchema),
+  completed: z.boolean(),
+  completionReason: z.enum(["all_out", "overs_completed", "target_reached"]).nullable()
+});
+export type ScorecardInnings = z.infer<typeof ScorecardInningsSchema>;
+
 export const OpenPredictionOverMetaSchema = z.object({
   innings: z.union([z.literal(1), z.literal(2)]),
   over: z.number(),
@@ -131,7 +213,9 @@ export const MatchListItemSchema = z.object({
     wickets: z.number(),
     overs: z.string(),
     runRate: z.number()
-  })
+  }),
+  toss: TossInfoSchema.nullable().optional(),
+  result: MatchResultSchema.nullable().optional()
 });
 export type MatchListItem = z.infer<typeof MatchListItemSchema>;
 
@@ -169,7 +253,12 @@ export const MatchDetailSchema = z.object({
   batters: z.array(BatterStatsSchema),
   bowler: BowlerStatsSchema,
   openPredictionOver: OpenPredictionOverMetaSchema.nullable(),
-  recentBalls: z.array(BallEventSchema)
+  recentBalls: z.array(BallEventSchema),
+  toss: TossInfoSchema.nullable().optional(),
+  result: MatchResultSchema.nullable().optional(),
+  playingXI: PlayingXISchema.nullable().optional(),
+  innings2Score: Innings2ScoreSchema.nullable().optional(),
+  scorecard: z.array(ScorecardInningsSchema).optional()
 });
 export type MatchDetail = z.infer<typeof MatchDetailSchema>;
 
@@ -268,6 +357,7 @@ export const AskResponseSchema = z.object({
 export type AskResponse = z.infer<typeof AskResponseSchema>;
 
 export const InningsSummarySchema = z.object({
+  cycle: z.number().optional(),
   innings: z.union([z.literal(1), z.literal(2)]),
   highlights: z.tuple([z.string(), z.string(), z.string()]),
   asOfSeq: z.number(),
@@ -278,6 +368,10 @@ export type InningsSummary = z.infer<typeof InningsSummarySchema>;
 
 export const SummaryResponseSchema = z.object({
   matchId: z.string(),
+  cycle: z.number().optional(),
+  currentCycle: z.number().optional(),
+  isCurrentCycle: z.boolean().optional(),
+  availableCycles: z.array(z.number()).optional(),
   summaries: z.array(InningsSummarySchema)
 });
 
@@ -319,6 +413,7 @@ export const WsServerMessageSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("innings_summary"),
     matchId: z.string(),
+    cycle: z.number().optional(),
     innings: z.union([z.literal(1), z.literal(2)]),
     highlights: z.tuple([z.string(), z.string(), z.string()]),
     source: z.enum(["llm", "fallback"]),

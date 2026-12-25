@@ -163,7 +163,7 @@ All critical user flows pass end-to-end in the browser: auth, live WS feed, pred
 
 Current running backend state: `AI_PROVIDER=groq`, `GROQ_MODEL=qwen/qwen3.8-27b`, `GROQ_API_KEY` injected, with OpenRouter (`OPENROUTER_API_KEY`) and NVIDIA (`NVIDIA_API_KEY`, `nvidia/nemotron-3.5-lightning-30b-a3b`) as automatic fallbacks in `provider.ts`. Chain: Groq → OpenRouter → NVIDIA → deterministic fallback. Confirmed live: NVIDIA produced AI commentary after Groq/OpenRouter 429s.
 
-Admin access: `admin@kirkbuzz.local` / `admin-pass-123` (note: `.env` uses "kirkbuzz", not "krikbuzz") works on running backend. `/simulate` is admin-only.
+Admin access: the seeded admin account is configured via `ADMIN_EMAIL`/`ADMIN_PASSWORD` in `backend/api/.env`; credentials are intentionally not recorded in this file (a previously committed password was redacted on 2026-12-25 and must be rotated). `/simulate` is admin-only.
 
 | AI Test | Status | Latency | Notes |
 | :--- | :---: | :---: | :--- |

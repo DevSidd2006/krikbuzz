@@ -1,5 +1,5 @@
 import type { NextFunction, Request, RequestHandler, Response } from "express";
-import { ZodError, type ZodType, type ZodTypeDef } from "zod";
+import { ZodError, type z } from "zod";
 import { AppError } from "../domain/types.js";
 
 export function asyncHandler(
@@ -10,7 +10,7 @@ export function asyncHandler(
   };
 }
 
-export function parseSchema<T>(schema: ZodType<T, ZodTypeDef, unknown>, input: unknown): T {
+export function parseSchema<T>(schema: z.ZodType<T>, input: unknown): T {
   try {
     return schema.parse(input);
   } catch (err) {

@@ -1,4 +1,11 @@
-import type { BallEvent, LeaderboardScope, MatchDetail } from "./types";
+import type {
+  BallEvent,
+  InningsSummary,
+  LeaderboardScope,
+  MatchDetail,
+  MatchListItem,
+  PredictionsResponse
+} from "./types";
 
 export function formatOvers(legalBalls: number): string {
   const completedOvers = Math.floor(legalBalls / 6);
@@ -27,6 +34,122 @@ export function buildLeaderboardParams(
     return { scope, innings, limit: 25 };
   }
   return { scope, limit: 25 };
+}
+
+/**
+ * Scopes predictions to the active match, cycle, and innings so stale
+ * previous-innings open overs or prior-cycle picks never render across rollovers.
+ */
+export function scopePredictionsToMatch(
+  predictions: PredictionsResponse | null,
+  match: Pick<MatchDetail, "id" | "cycle" | "currentInnings" | "status"> | null
+): PredictionsResponse | null {
+  if (!predictions || !match || predictions.matchId !== match.id) {
+    return null;
+  }
+  const openOver =
+    match.status === "live" &&
+    predictions.openOver &&
+    predictions.openOver.innings === match.currentInnings
+      ? predictions.openOver
+      : null;
+  const myPredictions = predictions.myPredictions.filter((p) => p.cycle === match.cycle);
+  if (openOver === predictions.openOver && myPredictions.length === predictions.myPredictions.length) {
+    return predictions;
+  }
+  return {
+    ...predictions,
+    openOver,
+    myPredictions
+  };
+}
+
+/**
+ * Scopes innings summaries to the current match cycle and innings progress so
+ * prior-cycle summaries (including same-innings summaries) never appear as current.
+ */
+export function scopeSummariesToMatch(
+  summaries: InningsSummary[],
+  match: Pick<MatchDetail, "cycle" | "currentInnings" | "status"> | null,
+  responseMeta?: { cycle?: number; currentCycle?: number; isCurrentCycle?: boolean } | null
+): InningsSummary[] {
+  if (!match) {
+    return summaries;
+  }
+  if (responseMeta) {
+    if (responseMeta.isCurrentCycle === false) {
+      return [];
+    }
+    if (responseMeta.cycle !== undefined && responseMeta.cycle !== match.cycle) {
+      return [];
+    }
+    if (responseMeta.currentCycle !== undefined && responseMeta.currentCycle !== match.cycle) {
+      return [];
+    }
+  }
+  const filtered = summaries.filter((s) => {
+    if (s.cycle !== undefined && s.cycle !== match.cycle) {
+      return false;
+    }
+    if (match.status !== "completed" && s.innings > match.currentInnings) {
+      return false;
+    }
+    return true;
+  });
+  return filtered.length === summaries.length ? summaries : filtered;
+}
+
+/**
+ * Keeps a MatchListItem in sync with the live MatchDetail state using the same
+ * battingTeam / bowlingTeam convention as GET /api/matches.
+ */
+export function syncMatchListItemFromDetail(item: MatchListItem, detail: MatchDetail): MatchListItem {
+  if (item.id !== detail.id) return item;
+
+  const team1Code = detail.innings1Score.teamCode;
+  const team1Name = detail.innings1Score.teamName;
+  const existingTeam2 =
+    item.battingTeam.code !== team1Code ? item.battingTeam : item.bowlingTeam;
+
+  const team1Score: MatchListItem["battingTeam"] = {
+    code: team1Code,
+    name: team1Name,
+    runs: detail.currentInnings === 1 ? detail.score.runs : detail.innings1Score.runs,
+    wickets: detail.currentInnings === 1 ? detail.score.wickets : detail.innings1Score.wickets,
+    overs: detail.currentInnings === 1 ? detail.score.overs : detail.innings1Score.overs,
+    runRate: detail.currentInnings === 1 ? detail.score.runRate : detail.innings1Score.runRate
+  };
+
+  const team2Score: MatchListItem["battingTeam"] =
+    detail.currentInnings === 2
+      ? {
+          code: detail.innings2Score?.teamCode ?? existingTeam2.code,
+          name: detail.innings2Score?.teamName ?? existingTeam2.name,
+          runs: detail.score.runs,
+          wickets: detail.score.wickets,
+          overs: detail.score.overs,
+          runRate: detail.score.runRate
+        }
+      : {
+          code: existingTeam2.code,
+          name: existingTeam2.name,
+          runs: 0,
+          wickets: 0,
+          overs: "0.0",
+          runRate: 0
+        };
+
+  return {
+    ...item,
+    status: detail.status,
+    currentInnings: detail.currentInnings,
+    target: detail.target,
+    lastSeq: detail.lastSeq,
+    battingTeam: detail.currentInnings === 2 ? team2Score : team1Score,
+    bowlingTeam: detail.currentInnings === 2 ? team1Score : team2Score,
+    toss: detail.toss !== undefined ? detail.toss : item.toss,
+    result: detail.result !== undefined ? detail.result : item.result
+  };
 }
 
 export interface AppliedBallResult {

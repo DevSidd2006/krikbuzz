@@ -8,7 +8,13 @@ import {
   type ReactNode
 } from "react";
 import { api, ApiClientError } from "../lib/api";
-import { applyBallToMatchDetail, buildLeaderboardParams } from "../lib/liveScore";
+import {
+  applyBallToMatchDetail,
+  buildLeaderboardParams,
+  scopePredictionsToMatch,
+  scopeSummariesToMatch,
+  syncMatchListItemFromDetail
+} from "../lib/liveScore";
 import type {
   BallEvent,
   ChatMessage,
@@ -43,6 +49,8 @@ interface MatchContextValue {
   replayedBanner: number | null;
   dismissReplayBanner: () => void;
   refreshAll: () => Promise<void>;
+  refreshMatch: () => Promise<void>;
+  refreshMatches: () => Promise<void>;
   refreshPredictions: () => Promise<void>;
   refreshLeaderboard: () => Promise<void>;
 }
@@ -76,9 +84,11 @@ export function MatchProvider({ children }: { children: ReactNode }) {
   const tokenRef = useRef(token);
   const scopeRef = useRef(leaderboardScope);
   const inningsRef = useRef<1 | 2>(leaderboardInnings);
+  const matchRef = useRef<MatchDetail | null>(null);
   tokenRef.current = token;
   scopeRef.current = leaderboardScope;
   inningsRef.current = leaderboardInnings;
+  matchRef.current = match;
 
   const scheduleReplayBanner = useCallback((count: number) => {
     if (bannerTimerRef.current !== null) {
@@ -96,9 +106,33 @@ export function MatchProvider({ children }: { children: ReactNode }) {
     refreshInFlightRef.current = true;
     try {
       const res = await api.getMatch(targetId);
-      setMatch(res.match);
+      const prevCycle = activeCycleRef.current;
+      const cycleChanged = prevCycle !== null && res.match.cycle !== prevCycle;
       activeCycleRef.current = res.match.cycle;
       lastSeqRef.current = Math.max(lastSeqRef.current, res.match.lastSeq);
+      if (cycleChanged) {
+        setSummaries([]);
+        setPredictions(null);
+        setMatch(res.match);
+        setMatches((prev) =>
+          prev.map((item) => (item.id === res.match.id ? syncMatchListItemFromDetail(item, res.match) : item))
+        );
+        void loadSnapshotRef.current(targetId, scopeRef.current, res.match.currentInnings);
+        return;
+      }
+      const inningsChanged =
+        matchRef.current !== null && matchRef.current.currentInnings !== res.match.currentInnings;
+      setMatch(res.match);
+      setMatches((prev) =>
+        prev.map((item) => (item.id === res.match.id ? syncMatchListItemFromDetail(item, res.match) : item))
+      );
+      setPredictions((prev) => scopePredictionsToMatch(prev, res.match));
+      setSummaries((prev) => scopeSummariesToMatch(prev, res.match));
+      if (inningsChanged) {
+        setLeaderboardInnings(res.match.currentInnings);
+        inningsRef.current = res.match.currentInnings;
+        void refreshPredictionsRef.current();
+      }
     } catch {
       // Keep last authoritative live state on transient refresh error
     } finally {
@@ -118,26 +152,22 @@ export function MatchProvider({ children }: { children: ReactNode }) {
         ]);
         const activeInnings = detailRes.match.currentInnings;
 
-        // When a new match is selected, clear stale summaries. On the same match
-        // (e.g. demo cycle auto-reset after innings completion) keep completed
-        // summaries so they stay visible across the cycle boundary.
-        if (summariesMatchIdRef.current !== targetId) {
-          summariesMatchIdRef.current = targetId;
-          setSummaries([]);
-        }
-        const fetched = sumRes.summaries;
-        if (fetched.length > 0 || summaries.length === 0) {
-          setSummaries(fetched);
-        }
+        summariesMatchIdRef.current = targetId;
+        setSummaries(scopeSummariesToMatch(sumRes.summaries, detailRes.match, sumRes));
 
         setMatch(detailRes.match);
+        setMatches((prev) =>
+          prev.map((item) =>
+            item.id === detailRes.match.id ? syncMatchListItemFromDetail(item, detailRes.match) : item
+          )
+        );
         setBalls(detailRes.match.recentBalls);
         activeCycleRef.current = detailRes.match.cycle;
         lastSeqRef.current = detailRes.match.lastSeq;
         setLeaderboardInnings(activeInnings);
         inningsRef.current = activeInnings;
         setChatMessages(chatRes.messages);
-        setPredictions(predRes);
+        setPredictions(scopePredictionsToMatch(predRes, detailRes.match));
         setLeaderboard(lbRes);
         setError(null);
         // Gate WebSocket connect until initial lastSeq is loaded (prevents since=0 replay storm)
@@ -153,11 +183,25 @@ export function MatchProvider({ children }: { children: ReactNode }) {
     []
   );
 
+  const refreshMatches = useCallback(async () => {
+    try {
+      const listRes = await api.listMatches();
+      setMatches(listRes.matches);
+    } catch {
+      // Keep last known matches list on transient refresh error
+    }
+  }, []);
+
+  const refreshMatch = useCallback(async () => {
+    if (!matchId) return;
+    await refreshMatchDetail(matchId);
+  }, [matchId, refreshMatchDetail]);
+
   const refreshPredictions = useCallback(async () => {
     if (!matchId) return;
     try {
       const res = await api.getPredictions(matchId, tokenRef.current);
-      setPredictions(res);
+      setPredictions(scopePredictionsToMatch(res, matchRef.current));
     } catch {
       // Keep last known prediction state on transient refresh error
     }
@@ -265,8 +309,19 @@ export function MatchProvider({ children }: { children: ReactNode }) {
             }
             if (activeCycleRef.current !== null && ball.cycle !== activeCycleRef.current) {
               activeCycleRef.current = ball.cycle;
-              void loadSnapshotRef.current(activeMatchId, scopeRef.current, inningsRef.current);
+              setSummaries([]);
+              setPredictions(null);
+              setBalls([]);
+              void loadSnapshotRef.current(activeMatchId, scopeRef.current, 1);
               return;
+            }
+            if (matchRef.current !== null && ball.innings !== matchRef.current.currentInnings) {
+              setPredictions((prev) =>
+                prev && prev.openOver && prev.openOver.innings !== ball.innings
+                  ? { ...prev, openOver: null }
+                  : prev
+              );
+              void refreshPredictionsRef.current();
             }
             setBalls((prev) => {
               if (prev.some((b) => b.seq === ball.seq)) return prev;
@@ -278,6 +333,11 @@ export function MatchProvider({ children }: { children: ReactNode }) {
               if (applied.needsFullRefresh) {
                 void refreshMatchDetailRef.current(activeMatchId);
               }
+              setMatches((list) =>
+                list.map((item) =>
+                  item.id === applied.next.id ? syncMatchListItemFromDetail(item, applied.next) : item
+                )
+              );
               return applied.next;
             });
             setConnection({ kind: "live", lastSeq: lastSeqRef.current });
@@ -311,11 +371,20 @@ export function MatchProvider({ children }: { children: ReactNode }) {
             break;
           }
           case "innings_summary": {
+            const eventCycle = msg.cycle ?? activeCycleRef.current ?? matchRef.current?.cycle;
+            if (
+              msg.cycle !== undefined &&
+              activeCycleRef.current !== null &&
+              msg.cycle !== activeCycleRef.current
+            ) {
+              break;
+            }
             setSummaries((prev) => {
               const filtered = prev.filter((s) => s.innings !== msg.innings);
               return [
                 ...filtered,
                 {
+                  ...(eventCycle !== undefined ? { cycle: eventCycle } : {}),
                   innings: msg.innings,
                   highlights: msg.highlights,
                   asOfSeq: msg.asOfSeq,
@@ -366,19 +435,21 @@ export function MatchProvider({ children }: { children: ReactNode }) {
         match,
         balls,
         chatMessages,
-        predictions,
+        predictions: scopePredictionsToMatch(predictions, match),
         leaderboard,
         leaderboardScope,
         setLeaderboardScope,
         leaderboardInnings,
         setLeaderboardInnings,
-        summaries,
+        summaries: scopeSummariesToMatch(summaries, match),
         connection,
         loading,
         error,
         replayedBanner,
         dismissReplayBanner: () => setReplayedBanner(null),
         refreshAll,
+        refreshMatch,
+        refreshMatches,
         refreshPredictions,
         refreshLeaderboard
       }}
