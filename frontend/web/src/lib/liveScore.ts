@@ -42,15 +42,23 @@ export function buildLeaderboardParams(
  */
 export function scopePredictionsToMatch(
   predictions: PredictionsResponse | null,
-  match: Pick<MatchDetail, "id" | "cycle" | "currentInnings" | "status"> | null
+  match: (Pick<MatchDetail, "id" | "cycle" | "currentInnings" | "status"> &
+    Partial<Pick<MatchDetail, "recentBalls">>) | null
 ): PredictionsResponse | null {
   if (!predictions || !match || predictions.matchId !== match.id) {
     return null;
   }
+  const overHasStarted = predictions.openOver && match.recentBalls?.some(
+    (ball) =>
+      ball.cycle === match.cycle &&
+      ball.innings === predictions.openOver?.innings &&
+      ball.over >= predictions.openOver.over
+  );
   const openOver =
     match.status === "live" &&
     predictions.openOver &&
-    predictions.openOver.innings === match.currentInnings
+    predictions.openOver.innings === match.currentInnings &&
+    !overHasStarted
       ? predictions.openOver
       : null;
   const myPredictions = predictions.myPredictions.filter((p) => p.cycle === match.cycle);

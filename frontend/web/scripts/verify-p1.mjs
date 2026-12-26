@@ -298,6 +298,19 @@ try {
   assert.equal(activeInn1.openOver?.over, 18);
   assert.deepEqual(activeInn1.myPredictions.map((p) => p.id), ['p-old']);
 
+  const startedOver = scopePredictionsToMatch(stalePreds, {
+    id: 'demo', cycle: 1, currentInnings: 1, status: 'live', recentBalls: [
+      { ...ball101, cycle: 1, innings: 1, over: 18, seq: 101 }
+    ]
+  });
+  assert.equal(startedOver.openOver, null, 'first live ball must hide the now-locked pick');
+  const laterOver = scopePredictionsToMatch(stalePreds, {
+    id: 'demo', cycle: 1, currentInnings: 1, status: 'live', recentBalls: [
+      { ...ball101, cycle: 1, innings: 1, over: 19, seq: 102 }
+    ]
+  });
+  assert.equal(laterOver.openOver, null, 'late prediction response must not reopen a past over');
+
   // 3j. scopeSummariesToMatch scopes by cycle AND innings (never shows prior-cycle same-innings summary)
   const mixedSummaries = [
     { cycle: 4, innings: 1, highlights: ['I1'], asOfSeq: 120, generatedAt: '2026-12-25T00:00:00.000Z', source: 'fallback' },

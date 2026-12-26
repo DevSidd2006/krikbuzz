@@ -315,12 +315,14 @@ export function MatchProvider({ children }: { children: ReactNode }) {
               void loadSnapshotRef.current(activeMatchId, scopeRef.current, 1);
               return;
             }
-            if (matchRef.current !== null && ball.innings !== matchRef.current.currentInnings) {
-              setPredictions((prev) =>
-                prev && prev.openOver && prev.openOver.innings !== ball.innings
-                  ? { ...prev, openOver: null }
-                  : prev
-              );
+            setPredictions((prev) =>
+              prev?.openOver &&
+              (prev.openOver.innings !== ball.innings || ball.over >= prev.openOver.over)
+                ? { ...prev, openOver: null }
+                : prev
+            );
+            if (ball.deliveryIndex === 1 ||
+                (matchRef.current !== null && ball.innings !== matchRef.current.currentInnings)) {
               void refreshPredictionsRef.current();
             }
             setBalls((prev) => {
