@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { useEffect, useLayoutEffect, useState } from "react";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../state/AuthContext";
 import { useMatch } from "../state/MatchContext";
 import { useTheme } from "../state/ThemeContext";
@@ -104,9 +104,14 @@ export function Layout() {
     useMatch();
   const [jumpOpen, setJumpOpen] = useState(false);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const badge = connectionBadge(connection);
   const nextTheme = theme === "dark" ? "light" : "dark";
   const liveCount = matches.filter((m) => m.status === "live").length;
+
+  useLayoutEffect(() => {
+    window.scrollTo(0, 0);
+  }, [pathname]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

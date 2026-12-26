@@ -173,6 +173,7 @@ export const ScorecardInningsSchema = z.object({
   legalBalls: z.number(),
   overs: z.string(),
   runRate: z.number(),
+  overRunsByNumber: z.record(z.string(), z.number()).optional(),
   extras: ScorecardExtrasSchema,
   batters: z.array(BatterStatsSchema),
   yetToBat: z.array(z.string()),

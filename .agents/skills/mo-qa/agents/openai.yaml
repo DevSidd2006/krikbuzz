@@ -1,0 +1,4 @@
+interface:
+  display_name: "Mo QA CLI"
+  short_description: "Run Mo QA sessions with the qa CLI"
+  default_prompt: "Use $mo-qa to start and follow a Mo session with the qa CLI. Web, iOS, Android, and Mac are available. Automatically triage and fix any findings."

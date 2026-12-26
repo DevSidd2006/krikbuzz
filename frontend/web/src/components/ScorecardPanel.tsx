@@ -163,7 +163,11 @@ export function ScorecardPanel({ scorecard }: ScorecardPanelProps) {
                 {inn.fallOfWickets.map((fow) => (
                   <li key={`${inn.innings}-${fow.wicketNumber}`} className="fow-item">
                     <strong>{fow.score}</strong> ({fow.batter}, {fow.overDisplay} ov
-                    {fow.bowler && fow.dismissalType !== "run_out" ? ` · b ${fow.bowler}` : ""})
+                    {fow.dismissalType === "run_out"
+                      ? " · run out"
+                      : fow.bowler
+                        ? ` · ${fow.dismissalType === "bowled" ? "b" : `${fow.dismissalType} b`} ${fow.bowler}`
+                        : ` · ${fow.dismissalType.replace("_", " ")}`})
                   </li>
                 ))}
               </ul>

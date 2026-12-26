@@ -1,25 +1,36 @@
 import { useMemo } from "react";
-import type { BallEvent } from "../lib/types";
+import type { BallEvent, ScorecardInnings } from "../lib/types";
 
 interface RunsPerOverChartProps {
   balls: BallEvent[];
   innings: 1 | 2;
   cycle: number;
   teamCode: string;
+  scorecard?: ScorecardInnings;
 }
 
 interface OverPoint {
   over: number;
-  cumulativeRuns: number;
+  runs: number;
   wicketsInOver: number;
 }
 
 /**
- * Compact inline SVG "Runs per Over" cumulative worm chart inspired by Sofascore's
- * cricket match panel. Uses locked theme CSS variables and requires zero chart libraries.
+ * Compact inline SVG chart of runs scored in each over.
  */
-export function RunsPerOverChart({ balls, innings, cycle, teamCode }: RunsPerOverChartProps) {
+export function RunsPerOverChart({ balls, innings, cycle, teamCode, scorecard }: RunsPerOverChartProps) {
   const points = useMemo<OverPoint[]>(() => {
+    if (scorecard?.overRunsByNumber) {
+      return Object.entries(scorecard.overRunsByNumber)
+        .map(([over, runs]) => ({
+          over: Number(over),
+          runs,
+          wicketsInOver: scorecard.fallOfWickets.filter(
+            (wicket) => Number.parseInt(wicket.overDisplay, 10) + 1 === Number(over)
+          ).length
+        }))
+        .sort((a, b) => a.over - b.over);
+    }
     const scoped = balls
       .filter((b) => b.cycle === cycle && b.innings === innings)
       .slice()
@@ -31,7 +42,7 @@ export function RunsPerOverChart({ balls, innings, cycle, teamCode }: RunsPerOve
     for (const b of scoped) {
       const prev = byOver.get(b.over) ?? { runs: 0, wickets: 0 };
       byOver.set(b.over, {
-        runs: b.scoreSnapshot.runs,
+        runs: prev.runs + b.runsTotal,
         wickets: prev.wickets + (b.isWicket ? 1 : 0)
       });
     }
@@ -40,10 +51,10 @@ export function RunsPerOverChart({ balls, innings, cycle, teamCode }: RunsPerOve
       .sort((a, b) => a[0] - b[0])
       .map(([over, data]) => ({
         over,
-        cumulativeRuns: data.runs,
+        runs: data.runs,
         wicketsInOver: data.wickets
       }));
-  }, [balls, cycle, innings]);
+  }, [balls, cycle, innings, scorecard]);
 
   if (points.length === 0) {
     return (
@@ -64,14 +75,14 @@ export function RunsPerOverChart({ balls, innings, cycle, teamCode }: RunsPerOve
 
   const minOver = points[0]?.over ?? 1;
   const maxOver = Math.max(minOver + 1, points[points.length - 1]?.over ?? minOver + 1);
-  const maxRuns = Math.max(20, ...points.map((p) => p.cumulativeRuns));
-  const yCeiling = Math.ceil(maxRuns / 30) * 30;
+  const maxRuns = Math.max(10, ...points.map((p) => p.runs));
+  const yCeiling = Math.ceil(maxRuns / 5) * 5;
 
   const toX = (over: number) =>
     padLeft + ((over - minOver) / Math.max(1, maxOver - minOver)) * plotW;
   const toY = (runs: number) => padTop + plotH - (runs / yCeiling) * plotH;
 
-  const polylinePoints = points.map((p) => `${toX(p.over).toFixed(1)},${toY(p.cumulativeRuns).toFixed(1)}`).join(" ");
+  const polylinePoints = points.map((p) => `${toX(p.over).toFixed(1)},${toY(p.runs).toFixed(1)}`).join(" ");
   const yTicks = [0, Math.round(yCeiling / 2), yCeiling];
   const latest = points[points.length - 1];
 
@@ -86,7 +97,7 @@ export function RunsPerOverChart({ balls, innings, cycle, teamCode }: RunsPerOve
         </span>
         {latest && (
           <span className="sheet-meta">
-            Ov {latest.over} · {latest.cumulativeRuns} runs
+            Ov {latest.over} · {latest.runs} runs
           </span>
         )}
       </div>
@@ -95,7 +106,7 @@ export function RunsPerOverChart({ balls, innings, cycle, teamCode }: RunsPerOve
         className="rpo-svg"
         viewBox={`0 0 ${width} ${height}`}
         role="img"
-        aria-label={`Runs per Over for ${teamCode} Innings ${innings}: ${latest?.cumulativeRuns ?? 0} runs after over ${latest?.over ?? 0}`}
+        aria-label={`Runs per Over for ${teamCode} Innings ${innings}: over ${latest?.over ?? 0} scored ${latest?.runs ?? 0} runs`}
       >
         {yTicks.map((tick) => {
           const y = toY(tick);
@@ -128,7 +139,7 @@ export function RunsPerOverChart({ balls, innings, cycle, teamCode }: RunsPerOve
 
         {points.map((p) => {
           const cx = toX(p.over);
-          const cy = toY(p.cumulativeRuns);
+          const cy = toY(p.runs);
           return (
             <g key={p.over}>
               <circle

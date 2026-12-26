@@ -50,8 +50,12 @@ export function AuthForm({ initialMode = "login", onSuccess }: AuthFormProps) {
 
   const handleAuth = async (e: FormEvent) => {
     e.preventDefault();
-    setBusy(true);
     setAuthError(null);
+    if (mode === "signup" && !name.trim()) {
+      setAuthError("Enter a display name.");
+      return;
+    }
+    setBusy(true);
     try {
       if (mode === "login") {
         await login(email.trim(), password);

@@ -308,6 +308,7 @@ export interface InningsScorecard {
   legalBalls: number;
   overs: string;
   runRate: number;
+  overRunsByNumber: Record<number, number>;
   extras: InningsState["extras"];
   batters: BatterStats[];
   yetToBat: string[];

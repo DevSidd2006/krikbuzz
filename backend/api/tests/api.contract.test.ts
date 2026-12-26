@@ -234,6 +234,27 @@ describe("Krikbuzz API contracts", () => {
     expect(ballsSince1.status).toBe(200);
     expect(ballsSince1.body.balls).toHaveLength(1);
     expect(ballsSince1.body.balls[0].seq).toBe(2);
+
+    for (let ball = 0; ball < 4; ball += 1) {
+      await request(ctx.app)
+        .post("/api/matches/demo/simulate")
+        .set("Authorization", `Bearer ${admin.body.token}`)
+        .send({ runsBatter: 0 });
+    }
+    const historicalScore = await request(ctx.app)
+      .post("/api/matches/demo/ask")
+      .send({ question: "What was India's score after 1 over?" });
+    expect(historicalScore.body.grounded).toBe(true);
+    expect(historicalScore.body.answer).toContain("India were 7/0 after 1 over");
+
+    const playerRuns = await request(ctx.app)
+      .post("/api/matches/demo/ask")
+      .send({ question: "How many runs did R. Sharma score?" });
+    expect(playerRuns.body.grounded).toBe(true);
+    expect(playerRuns.body.answer).toContain("R. Sharma scored 7 runs");
+
+    const scorecard = await request(ctx.app).get("/api/matches/demo");
+    expect(scorecard.body.match.scorecard[0].overRunsByNumber[1]).toBe(7);
   });
 
   it("voids mid-over predictions on innings end, builds summary, rolls demo cycle with monotonic seq, and handles push subs", async () => {

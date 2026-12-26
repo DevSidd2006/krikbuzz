@@ -482,6 +482,7 @@ export function buildInningsScorecard(state: InningsState): InningsScorecard {
     legalBalls: state.legalBalls,
     overs: state.overs,
     runRate: state.runRate,
+    overRunsByNumber: state.overRunsByNumber,
     extras: state.extras,
     batters: state.batters,
     yetToBat: state.yetToBat,

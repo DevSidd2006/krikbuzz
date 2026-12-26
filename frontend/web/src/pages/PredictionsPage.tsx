@@ -43,11 +43,19 @@ export function PredictionsPage() {
     refreshLeaderboard
   } = useMatch();
 
-  const [bucket, setBucket] = useState<PredictionBucket>("6-10");
+  const [selection, setSelection] = useState<{ key: string; bucket: PredictionBucket }>({
+    key: "",
+    bucket: "6-10"
+  });
   const [submitting, setSubmitting] = useState(false);
-  const [feedback, setFeedback] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [feedbackState, setFeedback] = useState<{ key: string; kind: "ok" | "err"; text: string } | null>(null);
 
   const openOver = predictions?.openOver ?? null;
+  const openOverKey = openOver && match
+    ? `${match.id}:${match.cycle}:${openOver.innings}:${openOver.over}`
+    : "";
+  const bucket = selection.key === openOverKey ? selection.bucket : "6-10";
+  const feedback = feedbackState?.key === openOverKey ? feedbackState : null;
   const existingPick = useMemo(() => {
     if (!openOver || !predictions) return null;
     return predictions.myPredictions.find((p) => p.innings === openOver.innings && p.over === openOver.over) ?? null;
@@ -64,6 +72,7 @@ export function PredictionsPage() {
         token
       );
       setFeedback({
+        key: openOverKey,
         kind: "ok",
         text: `Saved ${bucket} for over ${openOver.over}. One pick per over is allowed.`
       });
@@ -72,12 +81,14 @@ export function PredictionsPage() {
       if (err instanceof ApiClientError && err.status === 409) {
         await refreshPredictions();
         setFeedback({
+          key: openOverKey,
           kind: "err",
           text: `Over ${openOver.over} locked while your pick was being sent. The available over above has been refreshed; choose again.`
         });
         return;
       }
       setFeedback({
+        key: openOverKey,
         kind: "err",
         text: err instanceof ApiClientError ? err.message : "Could not save prediction."
       });
@@ -137,7 +148,7 @@ export function PredictionsPage() {
                   <BucketPicker
                     label={`Runs bracket for over ${openOver.over}`}
                     value={user ? (existingPick?.bucket ?? bucket) : null}
-                    onChange={setBucket}
+                    onChange={(next) => setSelection({ key: openOverKey, bucket: next })}
                     distribution={openOver.distribution}
                     disabled={!user || Boolean(existingPick) || submitting}
                   />

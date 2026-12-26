@@ -511,6 +511,7 @@ export function MatchesPage() {
                     balls={balls}
                     innings={match.currentInnings}
                     cycle={match.cycle}
+                    scorecard={match.scorecard?.find((innings) => innings.innings === match.currentInnings)}
                     teamCode={previewMatch.battingTeam.code}
                   />
                 ) : (
@@ -529,7 +530,7 @@ export function MatchesPage() {
         <span>Krikbuzz · Fixtures</span>
         <span>
           {filter === "all"
-            ? `${matches.length} match${matches.length === 1 ? "" : "es"} listed`
+            ? `${filtered.length} match${filtered.length === 1 ? "" : "es"} listed`
             : `${filtered.length} ${filter} match${filtered.length === 1 ? "" : "es"} (${matches.length} total)`}
         </span>
       </footer>

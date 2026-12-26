@@ -21,6 +21,7 @@ export interface MatchFacts {
     batters: InningsState["batters"];
     bowlers: InningsState["bowlers"];
     overRunsByNumber: Record<number, number>;
+    scoreAfterOverByNumber: Record<number, { runs: number; wickets: number }>;
   };
   innings2: {
     team: string;
@@ -38,11 +39,12 @@ export interface MatchFacts {
     batters: InningsState["batters"];
     bowlers: InningsState["bowlers"];
     overRunsByNumber: Record<number, number>;
+    scoreAfterOverByNumber: Record<number, { runs: number; wickets: number }>;
   } | null;
   lastBall: BallEvent | null;
 }
 
-function summarizeInnings(match: MatchRecord, state: InningsState) {
+function summarizeInnings(match: MatchRecord, state: InningsState, cycleBalls: BallEvent[]) {
   const sortedBatters = [...state.batters].sort(
     (a, b) => b.runs - a.runs || a.balls - b.balls
   );
@@ -64,6 +66,19 @@ function summarizeInnings(match: MatchRecord, state: InningsState) {
     state.innings === 2 && runsNeeded !== null && ballsRemaining !== null && ballsRemaining > 0
       ? Number(((runsNeeded * 6) / ballsRemaining).toFixed(2))
       : null;
+
+  let legalBalls = 0;
+  const scoreAfterOverByNumber: Record<number, { runs: number; wickets: number }> = {};
+  for (const ball of cycleBalls.filter((item) => item.innings === state.innings).sort((a, b) => a.seq - b.seq)) {
+    if (!ball.isLegal) continue;
+    legalBalls += 1;
+    if (legalBalls % 6 === 0) {
+      scoreAfterOverByNumber[legalBalls / 6] = {
+        runs: ball.scoreSnapshot.runs,
+        wickets: ball.scoreSnapshot.wickets
+      };
+    }
+  }
 
   return {
     team: state.battingTeamName,
@@ -97,7 +112,8 @@ function summarizeInnings(match: MatchRecord, state: InningsState) {
     lastWicket: state.lastWicket,
     batters: state.batters,
     bowlers: state.bowlers,
-    overRunsByNumber: state.overRunsByNumber
+    overRunsByNumber: state.overRunsByNumber,
+    scoreAfterOverByNumber
   };
 }
 
@@ -117,8 +133,8 @@ export function buildMatchFacts(match: MatchRecord, cycleBalls: BallEvent[]): Ma
     currentInnings: match.currentInnings,
     target: match.target,
     asOfSeq: match.lastSeq,
-    innings1: summarizeInnings(match, i1),
-    innings2: i2 ? summarizeInnings(match, i2) : null,
+    innings1: summarizeInnings(match, i1, cycleBalls),
+    innings2: i2 ? summarizeInnings(match, i2, cycleBalls) : null,
     lastBall
   };
 }
@@ -325,6 +341,43 @@ export function answerFromMatchFactsDeterministic(
     const ex = selected.data.extras;
     return {
       answer: `${selected.data.team} have ${ex.total} extras in innings ${selected.innings} (${ex.wides} wides, ${ex.noBalls} no-balls, ${ex.byes} byes, ${ex.legByes} leg-byes).`,
+      grounded: true
+    };
+  }
+
+  if (/\b(runs|score|scored)\b/.test(q)) {
+    const namedBatters = [
+      ...facts.innings1.batters.map((batter) => ({ batter, team: facts.innings1.team, innings: 1 })),
+      ...(facts.innings2?.batters.map((batter) => ({ batter, team: facts.innings2!.team, innings: 2 })) ?? [])
+    ].filter(({ batter }) => q.includes(batter.name.toLowerCase()));
+    if (namedBatters.length === 1) {
+      const { batter, team, innings } = namedBatters[0]!;
+      return {
+        answer: `${batter.name} scored ${batter.runs} runs off ${batter.balls} balls for ${team} in innings ${innings}.`,
+        grounded: true
+      };
+    }
+    if (/\bhow many runs did\b/.test(q) && !requestedTeam) {
+      return {
+        answer: "That batter's runs are not available in the recorded match data.",
+        grounded: false
+      };
+    }
+  }
+
+  const completedOverMatch = /\b(?:after|at the end of)\s+(\d+)\s+overs?\b/.exec(q);
+  if (completedOverMatch?.[1]) {
+    if (!selected) return teamDataUnavailable(requestedTeam!);
+    const overNum = Number(completedOverMatch[1]);
+    const score = selected.data.scoreAfterOverByNumber[overNum];
+    if (!score) {
+      return {
+        answer: `${selected.data.team}'s score after ${overNum} ${overNum === 1 ? "over" : "overs"} is not available in this match cycle.`,
+        grounded: false
+      };
+    }
+    return {
+      answer: `${selected.data.team} were ${score.runs}/${score.wickets} after ${overNum} ${overNum === 1 ? "over" : "overs"} in innings ${selected.innings}.`,
       grounded: true
     };
   }

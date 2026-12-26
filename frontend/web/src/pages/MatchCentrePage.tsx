@@ -824,6 +824,7 @@ export function MatchCentrePage() {
                   balls={balls}
                   innings={chartInnings}
                   cycle={match.cycle}
+                  scorecard={match.scorecard?.find((innings) => innings.innings === chartInnings)}
                   teamCode={
                     chartInnings === 2
                       ? match.innings2Score?.teamCode ?? activeMatchMeta?.battingTeam.code ?? "INN2"
