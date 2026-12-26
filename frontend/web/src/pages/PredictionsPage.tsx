@@ -361,8 +361,8 @@ export function PredictionsPage() {
             </div>
           )}
 
-          <div className="table-wrap">
-            <table>
+          <div className="table-wrap leaderboard-table-wrap">
+            <table className="leaderboard-table">
               <thead>
                 <tr>
                   <th scope="col">#</th>

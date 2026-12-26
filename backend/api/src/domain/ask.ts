@@ -262,6 +262,16 @@ export function answerFromMatchFactsDeterministic(
   const activeInnings: 1 | 2 = facts.innings2 ? 2 : 1;
   const requestedTeam = detectRequestedTeam(q, facts);
   const requestedInnings = requestedTeam ? inningsForTeam(facts, requestedTeam) : null;
+  const explicitInnings = /\b(?:innings|inning)\s*(1|2)\b|\b(first|second)\s+innings\b/.exec(q);
+  const inningsNumber = explicitInnings
+    ? explicitInnings[1] === "1" || explicitInnings[2] === "first" ? 1 : 2
+    : null;
+  if (inningsNumber === 2 && !facts.innings2) {
+    return {
+      answer: "Innings 2 has not been recorded yet in this match cycle.",
+      grounded: false
+    };
+  }
   if (requestedTeam && !requestedInnings) {
     return teamDataUnavailable(requestedTeam);
   }
@@ -315,7 +325,11 @@ export function answerFromMatchFactsDeterministic(
     innings: activeInnings,
     data: active
   };
-  const selected = requestedTeam ? requestedInnings : currentView;
+  const selected = inningsNumber === 1
+    ? { innings: 1 as const, data: facts.innings1 }
+    : inningsNumber === 2
+      ? facts.innings2 ? { innings: 2 as const, data: facts.innings2 } : null
+      : requestedTeam ? requestedInnings : currentView;
 
   if (/\b(last wicket|recent wicket|who got out|latest wicket)\b/.test(q)) {
     if (!selected) {

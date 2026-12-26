@@ -82,6 +82,7 @@ export function RealMatchesPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [clockMs, setClockMs] = useState(() => Date.now());
   const [filter, setFilter] = useState<RealStatusFilter>("all");
   const [autoRefresh, setAutoRefresh] = useState(true);
   const [tabVisible, setTabVisible] = useState(() =>
@@ -95,6 +96,11 @@ export function RealMatchesPage() {
 
   const listAbortRef = useRef<AbortController | null>(null);
   const detailAbortRef = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setClockMs(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const clearDetail = useCallback(() => {
     detailAbortRef.current?.abort();
@@ -310,7 +316,11 @@ export function RealMatchesPage() {
             </span>
             {data && (
               <span className="sheet-meta">
-                Fetched: {formatTimestamp(data.fetchedAt)} · {formatCacheSummary(data.cache)}
+                Fetched: {formatTimestamp(data.fetchedAt)} · {formatCacheSummary({
+                  ...data.cache,
+                  status: error || data.stale ? "stale" : data.cache.status,
+                  ageSeconds: Math.max(0, Math.floor((clockMs - Date.parse(data.fetchedAt)) / 1000))
+                })}
               </span>
             )}
           </div>

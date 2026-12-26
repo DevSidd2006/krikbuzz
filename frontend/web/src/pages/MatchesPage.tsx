@@ -289,6 +289,8 @@ export function MatchesPage() {
                     ? "No fixtures available"
                     : pinnedOnly && pinnedIds.length === 0
                       ? "No pinned matches yet"
+                      : searchQuery.trim()
+                        ? "No matches match your search"
                       : `No ${filter === "all" ? "" : `${filter} `}matches right now`}
                 </p>
                 <p className="sheet-meta">

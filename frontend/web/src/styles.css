@@ -2196,6 +2196,8 @@ body,
   align-items: flex-start;
   justify-content: center;
   padding: 72px 16px 24px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .quick-jump-dialog {
@@ -2206,6 +2208,9 @@ body,
   border-radius: var(--radius);
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
   overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 96px);
 }
 
 .quick-jump-head {
@@ -2222,12 +2227,18 @@ body,
 }
 
 .quick-jump-list {
+  min-height: 0;
   max-height: 360px;
   overflow-y: auto;
   padding: 6px;
   display: flex;
   flex-direction: column;
   gap: 2px;
+  overscroll-behavior: contain;
+}
+@media (max-height: 480px) {
+  .quick-jump-backdrop { padding-top: 12px; padding-bottom: 12px; }
+  .quick-jump-dialog { max-height: calc(100dvh - 24px); }
 }
 
 .quick-jump-item {
@@ -2389,13 +2400,24 @@ body,
 
 /* Sticky score bar when broadcast band scrolls out of view */
 .sticky-score-bar {
-  position: sticky;
-  top: 0;
-  z-index: 20;
+  position: fixed;
+  top: var(--hdr-h);
+  left: 0;
+  right: 0;
+  z-index: 39;
   background: var(--hdr);
   border-bottom: 1px solid var(--hdr-line);
   color: var(--hdr-text);
 }
+@media (min-width: 960px) {
+  .sticky-score-bar { top: 0; left: 244px; }
+}
+
+.leaderboard-table { table-layout: fixed; }
+.leaderboard-table th:nth-child(1), .leaderboard-table td:nth-child(1) { width: 42px; }
+.leaderboard-table th:nth-child(3), .leaderboard-table td:nth-child(3),
+.leaderboard-table th:nth-child(4), .leaderboard-table td:nth-child(4) { width: 64px; }
+.leaderboard-table td:nth-child(2) { overflow-wrap: anywhere; }
 
 .sticky-score-inner {
   max-width: var(--max);

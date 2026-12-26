@@ -15,6 +15,33 @@ interface AskExchange {
 }
 
 const SUGGESTIONS = ["Top scorer?", "Last wicket?", "Extras this innings?"];
+const VOICE_INPUT_ENABLED = false;
+
+interface VoiceResultEvent {
+  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+}
+
+interface VoiceErrorEvent {
+  error: string;
+}
+
+interface VoiceRecognition {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: VoiceResultEvent) => void) | null;
+  onerror: ((event: VoiceErrorEvent) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+}
+
+declare global {
+  interface Window {
+    SpeechRecognition?: new () => VoiceRecognition;
+    webkitSpeechRecognition?: new () => VoiceRecognition;
+  }
+}
 
 export function ChatAskPage() {
   const { user, token } = useAuth();
@@ -28,11 +55,64 @@ export function ChatAskPage() {
   const [question, setQuestion] = useState(() => searchParams.get("q") ?? "");
   const [asking, setAsking] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
+  const [listening, setListening] = useState(false);
+  const [voiceAvailable] = useState(() =>
+    VOICE_INPUT_ENABLED &&
+    typeof window !== "undefined" &&
+    Boolean(window.SpeechRecognition || window.webkitSpeechRecognition)
+  );
   const [exchanges, setExchanges] = useState<AskExchange[]>([]);
+  const recognitionRef = useRef<VoiceRecognition | null>(null);
   const nextExchangeId = useRef(1);
   const autoAsked = useRef(false);
   const askInputRef = useRef<HTMLInputElement | null>(null);
   const chatFeedRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => () => {
+    if (recognitionRef.current) {
+      recognitionRef.current.onend = null;
+      recognitionRef.current.stop();
+      recognitionRef.current = null;
+    }
+  }, []);
+
+  const toggleVoice = () => {
+    if (recognitionRef.current) {
+      recognitionRef.current.stop();
+      return;
+    }
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!Recognition) return;
+    const recognition = new Recognition();
+    recognition.lang = navigator.language || "en-US";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+    recognition.onresult = (event) => {
+      const transcript = event.results[0]?.[0]?.transcript.trim();
+      if (transcript) {
+        setQuestion(transcript.slice(0, 400));
+        askInputRef.current?.focus();
+      }
+    };
+    recognition.onerror = (event) => {
+      setAskError(event.error === "not-allowed"
+        ? "Microphone access was denied. You can type your question instead."
+        : "Voice input could not capture your question. Please try again or type it.");
+    };
+    recognition.onend = () => {
+      recognitionRef.current = null;
+      setListening(false);
+    };
+    recognitionRef.current = recognition;
+    setAskError(null);
+    try {
+      recognition.start();
+      setListening(true);
+    } catch {
+      recognitionRef.current = null;
+      setAskError("Voice input could not start. Please type your question.");
+    }
+  };
 
   useEffect(() => {
     const feed = chatFeedRef.current;
@@ -292,6 +372,18 @@ export function ChatAskPage() {
                 aria-describedby="askHint"
                 disabled={asking || !match}
               />
+              {VOICE_INPUT_ENABLED && voiceAvailable && (
+                <button
+                  className="btn btn-secondary"
+                  type="button"
+                  onClick={toggleVoice}
+                  disabled={asking || !match}
+                  aria-label={listening ? "Stop listening" : "Ask with your voice"}
+                  aria-pressed={listening}
+                >
+                  {listening ? "Stop listening" : "🎙 Voice"}
+                </button>
+              )}
               <button
                 className="btn btn-primary"
                 type="submit"

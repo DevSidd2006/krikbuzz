@@ -67,12 +67,18 @@ export function AccountPage() {
     }
   };
 
+  const isAdmin = user?.role === "admin";
+
   return (
     <main id="main" className="page stack">
       <PageIntro
         eyebrow="Your account"
-        title="Account & demo controls"
-        lede="Save your picks, join the fan chat, and — for admins — drive the live demo match."
+        title={isAdmin ? "Account & demo controls" : "Account"}
+        lede={
+          isAdmin
+            ? "Save your picks, join the fan chat, and — for admins — drive the live demo match."
+            : "Manage your profile, saved picks, and fan chat session."
+        }
       >
         <div className="context-card">
           <span className="context-label">Live match</span>
@@ -180,125 +186,125 @@ export function AccountPage() {
           </section>
         )}
 
-        <section className="sheet" aria-labelledby="admin-title">
-          <div className="sheet-head">
-            <div>
-              <h2 className="sheet-title" id="admin-title">
-                Ball simulator
-              </h2>
-              <p className="sheet-meta">Admin only · drives the live demo</p>
+        {isAdmin && (
+          <section className="sheet" aria-labelledby="admin-title">
+            <div className="sheet-head">
+              <div>
+                <h2 className="sheet-title" id="admin-title">
+                  Ball simulator
+                </h2>
+                <p className="sheet-meta">Admin only · drives the live demo</p>
+              </div>
+              <span className="chip chip-amber">Admin only</span>
             </div>
-            <span className="chip chip-amber">Admin only</span>
-          </div>
 
-          <div className="table-wrap">
-            <table className="kv-table">
-              <tbody>
-                <tr>
-                  <th scope="row">Active match</th>
-                  <td>{match ? match.id : "None"}</td>
-                </tr>
-                <tr>
-                  <th scope="row">Status</th>
-                  <td>{match ? match.status : "—"}</td>
-                </tr>
-                <tr>
-                  <th scope="row">Deliveries (seq)</th>
-                  <td>{match ? match.lastSeq : 0}</td>
-                </tr>
-                {match && (
-                  <>
-                    <tr>
-                      <th scope="row">Score</th>
-                      <td>
-                        Inn {match.currentInnings} · {match.score.runs}/{match.score.wickets} ({match.score.overs} ov)
-                      </td>
-                    </tr>
-                    <tr>
-                      <th scope="row">Innings summaries</th>
-                      <td>
-                        {summaries.length} saved · <Link to="/" className="touch-link">View</Link>
-                      </td>
-                    </tr>
-                    <tr>
-                      <th scope="row">Latest commentary</th>
-                      <td>
-                        {latestBall
-                          ? `${latestBall.overDisplay}: ${latestBall.commentary ?? "Generating…"}`
-                          : "—"}
-                      </td>
-                    </tr>
-                  </>
-                )}
-              </tbody>
-            </table>
-          </div>
+            <div className="table-wrap">
+              <table className="kv-table">
+                <tbody>
+                  <tr>
+                    <th scope="row">Active match</th>
+                    <td>{match ? match.id : "None"}</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Status</th>
+                    <td>{match ? match.status : "—"}</td>
+                  </tr>
+                  <tr>
+                    <th scope="row">Deliveries (seq)</th>
+                    <td>{match ? match.lastSeq : 0}</td>
+                  </tr>
+                  {match && (
+                    <>
+                      <tr>
+                        <th scope="row">Score</th>
+                        <td>
+                          Inn {match.currentInnings} · {match.score.runs}/{match.score.wickets} ({match.score.overs} ov)
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Innings summaries</th>
+                        <td>
+                          {summaries.length} saved · <Link to="/" className="touch-link">View</Link>
+                        </td>
+                      </tr>
+                      <tr>
+                        <th scope="row">Latest commentary</th>
+                        <td>
+                          {latestBall
+                            ? `${latestBall.overDisplay}: ${latestBall.commentary ?? "Generating…"}`
+                            : "—"}
+                        </td>
+                      </tr>
+                    </>
+                  )}
+                </tbody>
+              </table>
+            </div>
 
-          <div className="sheet-body stack" style={{ borderTop: "1px solid var(--line)", gap: 10 }}>
-            {user?.role === "admin" && match ? (
-              <>
-                <div className="action-row row">
-                  <button
-                    className="btn btn-primary btn-sm"
-                    type="button"
-                    disabled={simBusy}
-                    onClick={() => void triggerSim("Next ball", {})}
-                  >
-                    Next ball
-                  </button>
-                  <button
-                    className="btn btn-sm"
-                    type="button"
-                    disabled={simBusy}
-                    onClick={() => void triggerSim("Four", { runsBatter: 4 })}
-                  >
-                    Four
-                  </button>
-                  <button
-                    className="btn btn-sm"
-                    type="button"
-                    disabled={simBusy}
-                    onClick={() => void triggerSim("Wide", { extrasType: "wide", runsExtras: 1 })}
-                  >
-                    Wide
-                  </button>
-                  <button
-                    className="btn btn-danger btn-sm"
-                    type="button"
-                    disabled={simBusy}
-                    onClick={() =>
-                      void triggerSim("Wicket", { isWicket: true, dismissalType: "caught" })
-                    }
-                  >
-                    Wicket
-                  </button>
-                  <button
-                    className="btn btn-sm"
-                    type="button"
-                    disabled={simBusy}
-                    onClick={() => void triggerSim("Reset cycle", { reset: true })}
-                  >
-                    Reset
-                  </button>
-                </div>
-                {simMessage && (
-                  <div
-                    className={`notice ${simMessage.kind === "ok" ? "notice-green" : "notice-red"}`}
-                    role={simMessage.kind === "ok" ? "status" : "alert"}
-                  >
-                    {simMessage.text}
+            <div className="sheet-body stack" style={{ borderTop: "1px solid var(--line)", gap: 10 }}>
+              {match ? (
+                <>
+                  <div className="action-row row">
+                    <button
+                      className="btn btn-primary btn-sm"
+                      type="button"
+                      disabled={simBusy}
+                      onClick={() => void triggerSim("Next ball", {})}
+                    >
+                      Next ball
+                    </button>
+                    <button
+                      className="btn btn-sm"
+                      type="button"
+                      disabled={simBusy}
+                      onClick={() => void triggerSim("Four", { runsBatter: 4 })}
+                    >
+                      Four
+                    </button>
+                    <button
+                      className="btn btn-sm"
+                      type="button"
+                      disabled={simBusy}
+                      onClick={() => void triggerSim("Wide", { extrasType: "wide", runsExtras: 1 })}
+                    >
+                      Wide
+                    </button>
+                    <button
+                      className="btn btn-danger btn-sm"
+                      type="button"
+                      disabled={simBusy}
+                      onClick={() =>
+                        void triggerSim("Wicket", { isWicket: true, dismissalType: "caught" })
+                      }
+                    >
+                      Wicket
+                    </button>
+                    <button
+                      className="btn btn-sm"
+                      type="button"
+                      disabled={simBusy}
+                      onClick={() => void triggerSim("Reset cycle", { reset: true })}
+                    >
+                      Reset
+                    </button>
                   </div>
-                )}
-              </>
-            ) : (
-              <p className="sheet-meta">
-                {user?.role === "admin"
-                  ? "No active match to simulate. Wait for a match to start."
-                  : "Sign in with an admin account to inject deliveries or reset the demo match cycle."}
-              </p>
-            )}
-          </div>
-        </section>
+                  {simMessage && (
+                    <div
+                      className={`notice ${simMessage.kind === "ok" ? "notice-green" : "notice-red"}`}
+                      role={simMessage.kind === "ok" ? "status" : "alert"}
+                    >
+                      {simMessage.text}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="sheet-meta">
+                  No active match to simulate. Wait for a match to start.
+                </p>
+              )}
+            </div>
+          </section>
+        )}
       </div>
 
       {matches.length > 1 && (

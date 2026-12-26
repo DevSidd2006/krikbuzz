@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAiProvider, lastAiCallOutcome } from "../src/ai/provider.js";
 import type { AppConfig } from "../src/config.js";
-import type { MatchFacts } from "../src/domain/ask.js";
+import { answerFromMatchFactsDeterministic, type MatchFacts } from "../src/domain/ask.js";
 import type { BallEvent } from "../src/domain/types.js";
 
 function makeConfig(overrides: Partial<AppConfig> = {}): AppConfig {
@@ -87,6 +87,39 @@ const sampleFacts: MatchFacts = {
   } as MatchFacts["innings1"],
   innings2: null
 };
+
+describe("Ask innings selection", () => {
+  it("uses the requested first innings after play has moved to the second", () => {
+    const facts: MatchFacts = {
+      ...sampleFacts,
+      innings1: {
+        ...sampleFacts.innings1,
+        team: "India",
+        batters: [],
+        bowlers: [],
+        scoreAfterOverByNumber: { 5: { runs: 35, wickets: 1 } }
+      },
+      innings2: {
+        ...sampleFacts.innings1,
+        team: "Australia",
+        batters: [],
+        bowlers: [],
+        scoreAfterOverByNumber: {},
+        requiredRunRate: 7,
+        runsNeeded: 36,
+        ballsRemaining: 90
+      }
+    };
+    const answer = answerFromMatchFactsDeterministic(
+      "What was the score after 5 overs in innings 1?",
+      facts
+    );
+    expect(answer).toEqual({
+      answer: "India were 35/1 after 5 overs in innings 1.",
+      grounded: true
+    });
+  });
+});
 
 describe("AI provider: Groq primary with OpenRouter failover", () => {
   afterEach(() => {
