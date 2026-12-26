@@ -3,6 +3,7 @@ import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-do
 import { useAuth } from "../state/AuthContext";
 import { useMatch } from "../state/MatchContext";
 import { useTheme } from "../state/ThemeContext";
+import { CricketIcon } from "./CricketIcon";
 import { KrikbuzzLogo } from "./KrikbuzzLogo";
 import { QuickJumpModal } from "./QuickJumpModal";
 import { RollingNumber } from "./RollingNumber";
@@ -27,6 +28,9 @@ function connectionBadge(state: ReturnType<typeof useMatch>["connection"]) {
 }
 
 function NavIcon({ name }: { name: "match" | "matches" | "real" | "predict" | "chat" | "account" }) {
+  if (name === "match") {
+    return <CricketIcon name="ball" size={20} className="nav-icon" />;
+  }
   return (
     <svg
       className="nav-icon"
@@ -39,7 +43,6 @@ function NavIcon({ name }: { name: "match" | "matches" | "real" | "predict" | "c
       strokeLinecap="round"
       strokeLinejoin="round"
     >
-      {name === "match" && <path d="M3 12h4l2.5-7 5 14 2.5-7H21" />}
       {name === "matches" && (
         <>
           <rect x="3" y="5" width="18" height="4" rx="1" />

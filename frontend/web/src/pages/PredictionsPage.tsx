@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { BucketPicker } from "../components/BucketPicker";
+import { CricketIcon } from "../components/CricketIcon";
 import { PageIntro } from "../components/PageIntro";
 import { api, ApiClientError } from "../lib/api";
 import type { LeaderboardScope, PredictionBucket, PredictionStatus } from "../lib/types";
@@ -139,7 +140,12 @@ export function PredictionsPage() {
                     : "No over currently open for predictions"}
                 </p>
               </div>
-              {openOver && <span className="chip chip-amber">Locks {openOver.locksOnBall}</span>}
+              {openOver && (
+                <span className="chip chip-amber icon-label">
+                  <CricketIcon name="lock" size={12} />
+                  <span>Locks {openOver.locksOnBall}</span>
+                </span>
+              )}
             </div>
 
             <div className="sheet-body stack" aria-busy={submitting}>
@@ -290,8 +296,9 @@ export function PredictionsPage() {
 
         <aside className="sheet" aria-labelledby="lb-title">
           <div className="sheet-head">
-            <h2 className="sheet-title" id="lb-title">
-              Leaderboard
+            <h2 className="sheet-title icon-label" id="lb-title">
+              <CricketIcon name="trophy" size={15} className="icon-green" />
+              <span>Leaderboard</span>
             </h2>
             <div className="filter-bar">
               <label className="sr-only" htmlFor="lbScope">
@@ -339,8 +346,11 @@ export function PredictionsPage() {
                 </div>
               </div>
               <div className="podium-step first">
-                <div className="podium-rank">
-                  <span className="sr-only">Rank </span>1
+                <div className="podium-rank icon-label" style={{ justifyContent: "center" }}>
+                  <CricketIcon name="trophy" size={14} className="icon-green" />
+                  <span>
+                    <span className="sr-only">Rank </span>1
+                  </span>
                 </div>
                 <div className="podium-name">{top3[0]!.name}</div>
                 <div className="podium-pts">

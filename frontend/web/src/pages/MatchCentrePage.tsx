@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Link } from "react-router-dom";
 import { BucketPicker } from "../components/BucketPicker";
+import { CricketIcon } from "../components/CricketIcon";
 import { RollingNumber } from "../components/RollingNumber";
 import { RunsPerOverChart } from "../components/RunsPerOverChart";
 import { PlayingXIPanel, ScorecardPanel } from "../components/ScorecardPanel";
@@ -311,15 +312,21 @@ export function MatchCentrePage() {
               <span className="match-status-label">{statusLabel}</span>
               <button
                 type="button"
-                className={`btn btn-sm pin-btn${isPinned ? " is-pinned" : ""}`}
+                className={`btn btn-sm pin-btn icon-label${isPinned ? " is-pinned" : ""}`}
                 aria-pressed={isPinned}
                 onClick={handleTogglePin}
               >
-                {isPinned ? "★ Pinned" : "☆ Pin"}
+                <CricketIcon name="pin" size={14} filled={isPinned} className={isPinned ? "icon-amber" : undefined} />
+                <span>{isPinned ? "Pinned" : "Pin"}</span>
               </button>
             </div>
           </div>
-          {match.toss?.summary && <p className="toss-line">{match.toss.summary}</p>}
+          {match.toss?.summary && (
+            <p className="toss-line icon-label">
+              <CricketIcon name="toss" size={14} />
+              <span>{match.toss.summary}</span>
+            </p>
+          )}
 
           <div className="score-grid">
             <div>
@@ -360,8 +367,9 @@ export function MatchCentrePage() {
               </div>
 
               {match.status === "completed" ? (
-                <p className="result-banner" role="status">
-                  {match.result?.summary ?? "Match completed — official result unavailable."}
+                <p className="result-banner icon-label" role="status">
+                  <CricketIcon name="trophy" size={15} className="icon-green" />
+                  <span>{match.result?.summary ?? "Match completed — official result unavailable."}</span>
                 </p>
               ) : (
                 match.currentInnings === 2 &&
@@ -407,8 +415,9 @@ export function MatchCentrePage() {
               </div>
 
               <div className="over-strip">
-                <span className="over-strip-label" id="this-over-label">
-                  This over
+                <span className="over-strip-label icon-label" id="this-over-label">
+                  <CricketIcon name="over" size={14} />
+                  <span>This over</span>
                 </span>
                 <div className="over-balls" role="group" aria-labelledby="this-over-label">
                   {currentOverBalls.map((ball, idx) => {
@@ -452,7 +461,10 @@ export function MatchCentrePage() {
                 onClick={() => setActiveTab("live")}
                 onKeyDown={handleTabKeyDown}
               >
-                Live
+                <span className="icon-label">
+                  <CricketIcon name="stumps" size={15} />
+                  <span>Live</span>
+                </span>
               </button>
               <button
                 ref={scorecardTabRef}
@@ -466,7 +478,10 @@ export function MatchCentrePage() {
                 onClick={() => setActiveTab("scorecard")}
                 onKeyDown={handleTabKeyDown}
               >
-                Scorecard
+                <span className="icon-label">
+                  <CricketIcon name="bat" size={15} />
+                  <span>Scorecard</span>
+                </span>
               </button>
               <button
                 ref={xiTabRef}
@@ -480,7 +495,10 @@ export function MatchCentrePage() {
                 onClick={() => setActiveTab("xi")}
                 onKeyDown={handleTabKeyDown}
               >
-                Playing XI
+                <span className="icon-label">
+                  <CricketIcon name="helmet" size={15} />
+                  <span>Playing XI</span>
+                </span>
               </button>
             </div>
 
@@ -497,7 +515,12 @@ export function MatchCentrePage() {
                     <table>
                       <thead>
                         <tr>
-                          <th scope="col">Batter</th>
+                          <th scope="col">
+                            <span className="icon-label">
+                              <CricketIcon name="bat" size={14} />
+                              <span>Batter</span>
+                            </span>
+                          </th>
                           <th scope="col" className="num">R</th>
                           <th scope="col" className="num">B</th>
                           <th scope="col" className="num">4s</th>
@@ -516,7 +539,14 @@ export function MatchCentrePage() {
                           match.batters.map((batter) => (
                             <tr key={batter.name}>
                               <td>
-                                {batter.onStrike ? <strong>{batter.name}*</strong> : batter.name}
+                                {batter.onStrike ? (
+                                  <span className="icon-label">
+                                    <strong>{batter.name}</strong>
+                                    <CricketIcon name="bat" size={13} className="icon-live" />
+                                  </span>
+                                ) : (
+                                  batter.name
+                                )}
                               </td>
                               <td className="num">
                                 <strong>{batter.runs}</strong>
@@ -532,8 +562,11 @@ export function MatchCentrePage() {
                     </table>
                   </div>
                   <div className="table-foot">
-                    <span>
-                      Bowling: <strong style={{ color: "var(--text)" }}>{match.bowler.name}</strong>
+                    <span className="icon-label">
+                      <CricketIcon name="ball" size={14} />
+                      <span>
+                        Bowling: <strong style={{ color: "var(--text)" }}>{match.bowler.name}</strong>
+                      </span>
                     </span>
                     <span style={{ fontVariantNumeric: "tabular-nums" }}>
                       {match.bowler.overs}–{match.bowler.maidens}–{match.bowler.runs}–{match.bowler.wickets} · Econ{" "}
@@ -616,7 +649,11 @@ export function MatchCentrePage() {
                         aria-pressed={commentaryFilter === option}
                         onClick={() => setCommentaryFilter(option)}
                       >
-                        {option === "all" ? "All balls" : option === "wickets" ? "Wickets" : "Boundaries"}
+                        <span className="icon-label">
+                          {option === "wickets" && <CricketIcon name="wicket" size={14} />}
+                          {option === "boundaries" && <CricketIcon name="six" size={14} />}
+                          <span>{option === "all" ? "All balls" : option === "wickets" ? "Wickets" : "Boundaries"}</span>
+                        </span>
                       </button>
                     ))}
                   </div>
@@ -707,7 +744,12 @@ export function MatchCentrePage() {
                 <h2 className="sheet-title" id="prediction-title">
                   {openOver ? `Over ${openOver.over} prediction` : "Predictions"}
                 </h2>
-                {openOver && <span className="chip chip-amber">Locks {openOver.locksOnBall}</span>}
+                {openOver && (
+                  <span className="chip chip-amber icon-label">
+                    <CricketIcon name="lock" size={12} />
+                    <span>Locks {openOver.locksOnBall}</span>
+                  </span>
+                )}
               </div>
               <div className="sheet-body stack">
                 {!openOver ? (
@@ -787,7 +829,10 @@ export function MatchCentrePage() {
                   </div>
                   {match.toss?.summary && (
                     <div>
-                      <dt>Toss</dt>
+                      <dt className="icon-label">
+                        <CricketIcon name="toss" size={13} />
+                        <span>Toss</span>
+                      </dt>
                       <dd>{match.toss.summary}</dd>
                     </div>
                   )}
@@ -836,8 +881,9 @@ export function MatchCentrePage() {
 
             <section className="sheet order-lb" aria-labelledby="mini-lb">
               <div className="sheet-head">
-                <h2 className="sheet-title" id="mini-lb">
-                  Leaderboard
+                <h2 className="sheet-title icon-label" id="mini-lb">
+                  <CricketIcon name="trophy" size={15} className="icon-green" />
+                  <span>Leaderboard</span>
                 </h2>
                 <Link to="/predictions" className="touch-link" style={{ fontSize: 12, fontWeight: 600 }}>
                   View all

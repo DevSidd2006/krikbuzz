@@ -1,4 +1,5 @@
 import type { PlayingXI, ScorecardInnings } from "../lib/types";
+import { CricketIcon } from "./CricketIcon";
 import { TeamFlag } from "./TeamFlag";
 
 interface ScorecardPanelProps {
@@ -48,7 +49,12 @@ export function ScorecardPanel({ scorecard }: ScorecardPanelProps) {
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Batter</th>
+                  <th scope="col">
+                    <span className="icon-label">
+                      <CricketIcon name="bat" size={14} />
+                      <span>Batter</span>
+                    </span>
+                  </th>
                   <th scope="col" className="num">R</th>
                   <th scope="col" className="num">B</th>
                   <th scope="col" className="num">4s</th>
@@ -70,7 +76,9 @@ export function ScorecardPanel({ scorecard }: ScorecardPanelProps) {
                         <div className="batter-name">
                           <span>{batter.name}</span>
                           {batter.onStrike && (
-                            <span className="strike-dot" title="On strike" aria-label="on strike" />
+                            <span className="icon-live" title="On strike" aria-label="on strike">
+                              <CricketIcon name="bat" size={13} />
+                            </span>
                           )}
                         </div>
                         <div className="batter-sub">
@@ -93,7 +101,10 @@ export function ScorecardPanel({ scorecard }: ScorecardPanelProps) {
 
           <div className="scorecard-extras">
             <div className="between">
-              <span className="sheet-meta">Extras</span>
+              <span className="sheet-meta icon-label">
+                <CricketIcon name="extras" size={14} className="icon-amber" />
+                <span>Extras</span>
+              </span>
               <span className="scorecard-extras-val">
                 <strong>{inn.extras.total}</strong> (w {inn.extras.wides}, nb {inn.extras.noBalls}, b{" "}
                 {inn.extras.byes}, lb {inn.extras.legByes})
@@ -107,15 +118,21 @@ export function ScorecardPanel({ scorecard }: ScorecardPanelProps) {
           </div>
 
           <div className="scorecard-subhead">
-            <h3 className="sheet-title" style={{ fontSize: 13 }}>
-              Bowling — {inn.bowlingTeamName} ({inn.bowlingTeamCode})
+            <h3 className="sheet-title icon-label" style={{ fontSize: 13 }}>
+              <CricketIcon name="ball" size={15} />
+              <span>Bowling — {inn.bowlingTeamName} ({inn.bowlingTeamCode})</span>
             </h3>
           </div>
           <div className="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th scope="col">Bowler</th>
+                  <th scope="col">
+                    <span className="icon-label">
+                      <CricketIcon name="ball" size={14} />
+                      <span>Bowler</span>
+                    </span>
+                  </th>
                   <th scope="col" className="num">O</th>
                   <th scope="col" className="num">M</th>
                   <th scope="col" className="num">R</th>
@@ -149,8 +166,9 @@ export function ScorecardPanel({ scorecard }: ScorecardPanelProps) {
           </div>
 
           <div className="scorecard-subhead">
-            <h3 className="sheet-title" style={{ fontSize: 13 }}>
-              Fall of wickets
+            <h3 className="sheet-title icon-label" style={{ fontSize: 13 }}>
+              <CricketIcon name="wicket" size={15} className="icon-live" />
+              <span>Fall of wickets</span>
             </h3>
           </div>
           <div className="sheet-body">
@@ -221,6 +239,7 @@ export function PlayingXIPanel({ playingXI }: PlayingXIPanelProps) {
           <div className="sheet-head">
             <div className="row" style={{ gap: 8 }}>
               <TeamFlag code={team.code} />
+              <CricketIcon name="helmet" size={16} className="icon-muted" />
               <h2 className="sheet-title" id={`xi-${team.code}`}>
                 {team.name} ({team.code})
               </h2>

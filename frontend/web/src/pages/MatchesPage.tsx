@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { CricketIcon } from "../components/CricketIcon";
 import { RunsPerOverChart } from "../components/RunsPerOverChart";
 import { TeamFlag } from "../components/TeamFlag";
 import {
@@ -194,7 +195,10 @@ export function MatchesPage() {
           aria-pressed={pinnedOnly}
           onClick={() => setPinnedOnly((v) => !v)}
         >
-          <span>Pinned</span>
+          <span className="icon-label">
+            <CricketIcon name="pin" size={13} filled={pinnedOnly} />
+            <span>Pinned</span>
+          </span>
           <span className="filter-count">{pinnedIds.length}</span>
         </button>
       </div>
@@ -259,7 +263,10 @@ export function MatchesPage() {
             aria-pressed={pinnedOnly}
             onClick={() => setPinnedOnly((v) => !v)}
           >
+            <span className="icon-label">
+            <CricketIcon name="pin" size={13} filled={pinnedOnly} />
             <span>Pinned</span>
+          </span>
             <span className="filter-count">{pinnedIds.length}</span>
           </button>
         </div>
@@ -389,7 +396,7 @@ export function MatchesPage() {
                                 aria-label={isPinned ? `Unpin ${item.title}` : `Pin ${item.title}`}
                                 onClick={() => handleTogglePin(item.id)}
                               >
-                                {isPinned ? "★" : "☆"}
+                                <CricketIcon name="pin" size={14} filled={isPinned} className={isPinned ? "icon-amber" : undefined} />
                               </button>
                             </div>
                           </article>
@@ -411,11 +418,17 @@ export function MatchesPage() {
                 </div>
                 <button
                   type="button"
-                  className={`btn btn-sm pin-btn${pinnedSet.has(previewMatch.id) ? " is-pinned" : ""}`}
+                  className={`btn btn-sm pin-btn icon-label${pinnedSet.has(previewMatch.id) ? " is-pinned" : ""}`}
                   aria-pressed={pinnedSet.has(previewMatch.id)}
                   onClick={() => handleTogglePin(previewMatch.id)}
                 >
-                  {pinnedSet.has(previewMatch.id) ? "★ Pinned" : "☆ Pin"}
+                  <CricketIcon
+                    name="pin"
+                    size={14}
+                    filled={pinnedSet.has(previewMatch.id)}
+                    className={pinnedSet.has(previewMatch.id) ? "icon-amber" : undefined}
+                  />
+                  <span>{pinnedSet.has(previewMatch.id) ? "Pinned" : "Pin"}</span>
                 </button>
               </div>
 
@@ -482,10 +495,16 @@ export function MatchesPage() {
                 {previewTab === "overview" ? (
                   <div className="stack" style={{ gap: 10 }}>
                     {previewMatch.toss?.summary && (
-                      <div className="notice">{previewMatch.toss.summary}</div>
+                      <div className="notice icon-label">
+                        <CricketIcon name="toss" size={14} />
+                        <span>{previewMatch.toss.summary}</span>
+                      </div>
                     )}
                     {previewMatch.status === "completed" && previewMatch.result && (
-                      <div className="notice notice-green">{previewMatch.result.summary}</div>
+                      <div className="notice notice-green icon-label">
+                        <CricketIcon name="trophy" size={14} className="icon-green" />
+                        <span>{previewMatch.result.summary}</span>
+                      </div>
                     )}
                     <dl className="match-info-list">
                       <div>

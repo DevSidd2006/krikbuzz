@@ -2849,3 +2849,22 @@ body,
     position: static;
   }
 }
+
+/* Inline cricket SVG icons */
+.cricket-icon {
+  display: inline-block;
+  flex: none;
+  vertical-align: middle;
+}
+
+.icon-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-live { color: var(--live); }
+.icon-green { color: var(--green); }
+.icon-blue { color: var(--blue); }
+.icon-amber { color: var(--amber); }
+.icon-muted { color: var(--text-3); }
