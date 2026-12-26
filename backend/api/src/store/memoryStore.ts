@@ -116,18 +116,18 @@ export class MemoryStore implements ApiStore {
     if (!this.matches.has("demo")) {
       this.matches.set("demo", {
         id: "demo",
-        title: "Bengaluru XI vs Mumbai XI",
+        title: "India vs Australia (Demo)",
         format: "T20",
         maxOvers: 20,
         status: "live",
         cycle: 1,
         currentInnings: 1,
-        team1Code: "BLR",
-        team1Name: "Bengaluru XI",
-        team2Code: "MUM",
-        team2Name: "Mumbai XI",
+        team1Code: "IND",
+        team1Name: "India",
+        team2Code: "AUS",
+        team2Name: "Australia",
         target: null,
-        toss: buildTossInfo("BLR", "Bengaluru XI", "bat"),
+        toss: buildTossInfo("IND", "India", "bat"),
         lastSeq: 0,
         updatedAt: new Date().toISOString()
       });
@@ -291,6 +291,16 @@ export class MemoryStore implements ApiStore {
       throw new AppError({ status: 404, code: "NOT_FOUND", message: "Match not found." });
     }
     match.cycle += 1;
+    if (matchId === "demo") {
+      match.title = "India vs Australia (Demo)";
+      match.team1Code = "IND";
+      match.team1Name = "India";
+      match.team2Code = "AUS";
+      match.team2Name = "Australia";
+      match.toss = Math.random() < 0.5
+        ? buildTossInfo("IND", "India", "bat")
+        : buildTossInfo("AUS", "Australia", "field");
+    }
     match.status = "live";
     match.currentInnings = 1;
     match.target = null;

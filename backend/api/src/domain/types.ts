@@ -385,7 +385,7 @@ export type WsServerMessage =
       matchId: string;
       innings: 1 | 2;
       over: number;
-      status: "locked" | "settled" | "void";
+      status: "open" | "locked" | "settled" | "void";
       actualRuns: number | null;
       actualBucket: PredictionBucket | null;
     }

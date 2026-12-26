@@ -1,15 +1,48 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { AuthForm } from "../components/AuthForm";
 import { PageIntro } from "../components/PageIntro";
 import { api, ApiClientError } from "../lib/api";
+import type { LeaderboardEntry } from "../lib/types";
 import { useAuth } from "../state/AuthContext";
 import { useMatch } from "../state/MatchContext";
 
 export function AccountPage() {
   const { user, token, logout } = useAuth();
-  const { match, matches, balls, summaries, selectMatch, refreshAll } = useMatch();
+  const { match, matches, balls, summaries, predictions, selectMatch, refreshAll } = useMatch();
   const latestBall = balls[0] ?? null;
+  const [matchStanding, setMatchStanding] = useState<LeaderboardEntry | null>(null);
+  const [standingError, setStandingError] = useState(false);
+  const [standingLoading, setStandingLoading] = useState(true);
+  const predictionVersion = predictions?.myPredictions
+    .map((pick) => `${pick.id}:${pick.status}:${pick.points ?? ""}`)
+    .join("|") ?? "";
+  const recentPicks = [...(predictions?.myPredictions ?? [])]
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 3);
+
+  useEffect(() => {
+    if (!user || !token || !match) {
+      return;
+    }
+    const controller = new AbortController();
+    setStandingError(false);
+    setStandingLoading(true);
+    setMatchStanding(null);
+    void api.getLeaderboard(match.id, { scope: "match" }, token, controller.signal)
+      .then((result) => {
+        setMatchStanding(result.currentUser);
+        setStandingLoading(false);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) {
+          setMatchStanding(null);
+          setStandingError(true);
+          setStandingLoading(false);
+        }
+      });
+    return () => controller.abort();
+  }, [user?.id, token, match?.id, match?.cycle, predictionVersion]);
 
   const [simBusy, setSimBusy] = useState(false);
   const [simMessage, setSimMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
@@ -105,6 +138,47 @@ export function AccountPage() {
             )}
           </div>
         </section>
+
+        {user && (
+          <section className="sheet" aria-labelledby="profile-predictions-title">
+            <div className="sheet-head">
+              <div>
+                <h2 className="sheet-title" id="profile-predictions-title">Your predictions</h2>
+                <p className="sheet-meta">Selected match cycle</p>
+              </div>
+              <Link className="btn btn-sm" to="/predictions">View all</Link>
+            </div>
+            <div className="sheet-body stack">
+              {!match ? (
+                <p className="sheet-meta">Select a match to see your points and rank.</p>
+              ) : standingLoading ? (
+                <p className="sheet-meta" role="status">Loading your standing...</p>
+              ) : standingError ? (
+                <p role="alert">Points and rank are unavailable right now.</p>
+              ) : (
+                <table className="kv-table">
+                  <tbody>
+                    <tr><th scope="row">Points</th><td>{matchStanding?.points ?? 0}</td></tr>
+                    <tr><th scope="row">Rank</th><td>{matchStanding ? `#${matchStanding.rank}` : "Unranked"}</td></tr>
+                  </tbody>
+                </table>
+              )}
+              <h3 className="sheet-title">Recent picks</h3>
+              {recentPicks.length === 0 ? (
+                <p className="sheet-meta">No picks saved for this match cycle yet.</p>
+              ) : (
+                <ul className="profile-picks">
+                  {recentPicks.map((pick) => (
+                    <li key={pick.id}>
+                      <span>Innings {pick.innings}, over {pick.over}: {pick.bucket} runs</span>
+                      <span>{pick.status === "settled" ? `${pick.points ?? 0} pts` : pick.status}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+        )}
 
         <section className="sheet" aria-labelledby="admin-title">
           <div className="sheet-head">

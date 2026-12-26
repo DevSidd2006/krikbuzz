@@ -8,28 +8,33 @@ import { screenChatBaseline, type ModerationOutcome } from "../domain/moderation
 import type { BallEvent } from "../domain/types.js";
 
 export interface AiProvider {
-  generateBallCommentary(ball: BallEvent): Promise<string>;
+  generateBallCommentary(ball: BallEvent, dismissedBatterRuns?: number): Promise<string>;
   generateInningsHighlights(facts: MatchFacts, innings: 1 | 2): Promise<{ highlights: [string, string, string]; source: "llm" | "fallback" }>;
   answerMatchQuestion(question: string, facts: MatchFacts): Promise<AskResolution>;
   moderateChat(text: string): Promise<ModerationOutcome>;
 }
 
-function fallbackBallCommentary(ball: BallEvent): string {
+function fallbackBallCommentary(ball: BallEvent, dismissedBatterRuns?: number): string {
   if (ball.isWicket) {
     const outBatter = ball.outBatter ?? ball.batter;
+    const score = dismissedBatterRuns === undefined ? "" : ` for ${dismissedBatterRuns}`;
     if (ball.dismissalType === "run_out") {
-      return `WICKET! ${outBatter} is run out on ${ball.overDisplay}, score ${ball.scoreSnapshot.runs}/${ball.scoreSnapshot.wickets}.`;
+      return `WICKET! ${outBatter} is run out${score} on ${ball.overDisplay}, score ${ball.scoreSnapshot.runs}/${ball.scoreSnapshot.wickets}.`;
     }
     if (ball.dismissalType === "caught") {
-      return `${ball.bowler} strikes! ${outBatter} is caught (fielder not recorded) on ${ball.overDisplay}, score ${ball.scoreSnapshot.runs}/${ball.scoreSnapshot.wickets}.`;
+      return `${outBatter} is caught${score} off ${ball.bowler} on ${ball.overDisplay}, score ${ball.scoreSnapshot.runs}/${ball.scoreSnapshot.wickets}.`;
     }
-    return `${ball.bowler} strikes! ${outBatter} is out (${ball.dismissalType}) on ${ball.overDisplay}, score ${ball.scoreSnapshot.runs}/${ball.scoreSnapshot.wickets}.`;
+    return `${outBatter} is out (${ball.dismissalType})${score} off ${ball.bowler} on ${ball.overDisplay}, score ${ball.scoreSnapshot.runs}/${ball.scoreSnapshot.wickets}.`;
   }
   if (ball.extrasType === "wide") {
-    return `${ball.bowler} strays down the side for a wide (${ball.runsExtras} extra).`;
+    return `${ball.bowler} bowls a wide (${ball.runsExtras} extra run${ball.runsExtras === 1 ? "" : "s"}).`;
   }
   if (ball.extrasType === "no_ball") {
     return `No-ball called against ${ball.bowler}; ${ball.runsTotal} runs added on ${ball.overDisplay}.`;
+  }
+  if (ball.extrasType === "bye" || ball.extrasType === "leg_bye") {
+    const kind = ball.extrasType === "bye" ? "bye" : "leg-bye";
+    return `${ball.runsExtras} ${kind}${ball.runsExtras === 1 ? "" : "s"} added on ${ball.overDisplay}; score ${ball.scoreSnapshot.runs}/${ball.scoreSnapshot.wickets}.`;
   }
   if (ball.runsBatter === 6) {
     return `${ball.batter} launches ${ball.bowler} for SIX on ${ball.overDisplay}!`;
@@ -531,43 +536,20 @@ async function callLlmText(params: {
 
 export function createAiProvider(config: AppConfig): AiProvider {
   return {
-    async generateBallCommentary(ball: BallEvent): Promise<string> {
-      const promptData = JSON.stringify({
-        overDisplay: ball.overDisplay,
-        batter: ball.batter,
-        nonStriker: ball.nonStriker,
-        bowler: ball.bowler,
-        runsBatter: ball.runsBatter,
-        runsExtras: ball.runsExtras,
-        runsTotal: ball.runsTotal,
-        extrasType: ball.extrasType,
-        isWicket: ball.isWicket,
-        dismissalType: ball.dismissalType,
-        outBatter: ball.outBatter,
-        score: ball.scoreSnapshot
-      });
-      const { text: llm, outcome } = await callLlmText({
+    async generateBallCommentary(ball: BallEvent, dismissedBatterRuns?: number): Promise<string> {
+      const safeLine = fallbackBallCommentary(ball, dismissedBatterRuns);
+      // The model selects wording only; every factual token in the result comes from BallEvent.
+      const alternate = ball.runsBatter === 4 && !ball.isWicket
+        ? `FOUR! ${ball.batter} finds the boundary off ${ball.bowler} on ${ball.overDisplay}.`
+        : ball.runsBatter === 6 && !ball.isWicket
+          ? `SIX! ${ball.batter} clears the boundary off ${ball.bowler} on ${ball.overDisplay}.`
+          : safeLine;
+      const { text } = await callLlmText({
         config,
-        systemPrompt:
-          'Write exactly one crisp cricket commentary sentence using only the supplied JSON fields. Never invent player stats, wickets, fielders, or facts not in the JSON. If isWicket is false, never mention a wicket or dismissal. If isWicket is true, name outBatter as the dismissed batter (for run_out, outBatter may be the nonStriker and no bowler is credited; for caught, do not name the bowler as catcher because fielder data is unavailable). Describe the runs exactly as given: runsBatter 4 is a FOUR, 6 is a SIX, 0 without a wicket or extra is a dot ball, and any other number is that many runs (never "a single" unless runsBatter is 1).',
-        userPrompt: promptData
+        systemPrompt: "Choose one of the supplied, fact-checked commentary lines. Reply with only 1 or 2. Do not write commentary or other text.",
+        userPrompt: JSON.stringify({ one: safeLine, two: alternate })
       });
-      if (llm) {
-        const line = llm.split(/\r?\n/)[0]?.trim() || "";
-        if (line && isCommentaryConsistentWithBall(line, ball)) {
-          return line;
-        }
-        console.log(
-          `[ai] ball commentary rejected for contradicting BallEvent (provider=${outcome.provider ?? "none"}, seq=${ball.seq})`
-        );
-        return fallbackBallCommentary(ball);
-      }
-      if (outcome.usedFallback) {
-        console.log(
-          `[ai] ball commentary fell back to deterministic text (provider=${outcome.provider ?? "none"}, seq=${ball.seq})`
-        );
-      }
-      return fallbackBallCommentary(ball);
+      return text?.trim() === "2" ? alternate : safeLine;
     },
 
     async generateInningsHighlights(

@@ -64,7 +64,8 @@ export function formatBallHeadline(ball: BallEvent): string {
   const pair = `${ball.bowler} to ${ball.batter}`;
   if (ball.isWicket) {
     const how = ball.dismissalType !== "none" ? ` (${ball.dismissalType.replace("_", " ")})` : "";
-    return `${pair}, OUT${how}.`;
+    const dismissed = ball.outBatter && ball.outBatter !== ball.batter ? `, ${ball.outBatter} out` : "";
+    return `${pair}, OUT${how}${dismissed}.`;
   }
   if (ball.extrasType === "wide") {
     return `${pair}, wide.`;

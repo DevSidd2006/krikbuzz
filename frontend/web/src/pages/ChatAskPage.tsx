@@ -30,6 +30,7 @@ export function ChatAskPage() {
   const [askError, setAskError] = useState<string | null>(null);
   const [exchanges, setExchanges] = useState<AskExchange[]>([]);
   const nextExchangeId = useRef(1);
+  const autoAsked = useRef(false);
   const askInputRef = useRef<HTMLInputElement | null>(null);
   const chatFeedRef = useRef<HTMLDivElement | null>(null);
 
@@ -63,10 +64,8 @@ export function ChatAskPage() {
     }
   };
 
-  const handleAskSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!match || !question.trim()) return;
-    const prompt = question.trim();
+  const askQuestion = async (prompt: string) => {
+    if (!match || !prompt.trim()) return;
     setAsking(true);
     setAskError(null);
     try {
@@ -87,6 +86,21 @@ export function ChatAskPage() {
     } finally {
       setAsking(false);
     }
+  };
+
+  useEffect(() => {
+    const prompt = searchParams.get("q");
+    if (!match || !prompt || searchParams.get("auto") !== "1" || autoAsked.current) return;
+    autoAsked.current = true;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("auto");
+    window.history.replaceState(window.history.state, "", url);
+    void askQuestion(prompt);
+  }, [match, searchParams]);
+
+  const handleAskSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void askQuestion(question.trim());
   };
 
   return (

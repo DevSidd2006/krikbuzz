@@ -406,7 +406,7 @@ export const WsServerMessageSchema = z.discriminatedUnion("type", [
     matchId: z.string(),
     innings: z.union([z.literal(1), z.literal(2)]),
     over: z.number(),
-    status: z.enum(["locked", "settled", "void"]),
+    status: z.enum(["open", "locked", "settled", "void"]),
     actualRuns: z.number().nullable(),
     actualBucket: PredictionBucketSchema.nullable()
   }),

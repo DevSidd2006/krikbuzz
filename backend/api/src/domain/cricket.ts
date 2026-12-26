@@ -17,6 +17,20 @@ import {
 } from "./types.js";
 
 const TEAM_ROSTERS: Record<string, { batters: string[]; bowlers: string[] }> = {
+  IND: {
+    batters: [
+      "R. Sharma", "Y. Jaiswal", "V. Kohli", "S. Yadav", "R. Pant",
+      "H. Pandya", "S. Dube", "A. Patel", "K. Yadav", "A. Singh", "J. Bumrah"
+    ],
+    bowlers: ["J. Bumrah", "A. Singh", "K. Yadav", "A. Patel", "H. Pandya"]
+  },
+  AUS: {
+    batters: [
+      "T. Head", "D. Warner", "M. Marsh", "G. Maxwell", "M. Stoinis",
+      "T. David", "M. Wade", "P. Cummins", "M. Starc", "A. Zampa", "J. Hazlewood"
+    ],
+    bowlers: ["M. Starc", "J. Hazlewood", "P. Cummins", "A. Zampa", "G. Maxwell"]
+  },
   BLR: {
     batters: [
       "V. Kohli",
@@ -84,11 +98,11 @@ export function formatDismissal(dismissalType: DismissalType, bowler: string): s
     case "bowled":
       return `b ${bowler}`;
     case "caught":
-      return `c (fielder not recorded) b ${bowler}`;
+      return `caught b ${bowler}`;
     case "lbw":
       return `lbw b ${bowler}`;
     case "stumped":
-      return `st b ${bowler}`;
+      return `stumped b ${bowler}`;
     case "hit_wicket":
       return `hit wicket b ${bowler}`;
     default:

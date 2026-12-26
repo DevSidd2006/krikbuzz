@@ -201,7 +201,9 @@ export function MatchProvider({ children }: { children: ReactNode }) {
     if (!matchId) return;
     try {
       const res = await api.getPredictions(matchId, tokenRef.current);
-      setPredictions(scopePredictionsToMatch(res, matchRef.current));
+      setPredictions((prev) =>
+        matchRef.current && res.matchId !== matchRef.current.id ? prev : res
+      );
     } catch {
       // Keep last known prediction state on transient refresh error
     }

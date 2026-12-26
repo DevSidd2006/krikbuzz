@@ -122,9 +122,9 @@ export class PgStore implements ApiStore {
         team1_code, team1_name, team2_code, team2_name, target, last_seq,
         toss_winner_code, toss_winner_name, toss_decision
       ) VALUES (
-        'demo', 'Bengaluru XI vs Mumbai XI', 'T20', 20, 'live', 1, 1,
-        'BLR', 'Bengaluru XI', 'MUM', 'Mumbai XI', NULL, 0,
-        'BLR', 'Bengaluru XI', 'bat'
+        'demo', 'India vs Australia (Demo)', 'T20', 20, 'live', 1, 1,
+        'IND', 'India', 'AUS', 'Australia', NULL, 0,
+        'IND', 'India', 'bat'
       )
       ON CONFLICT (id) DO NOTHING;`
     );
@@ -355,16 +355,25 @@ export class PgStore implements ApiStore {
   }
 
   async resetDemoCycle(matchId: string): Promise<MatchRecord> {
+    const indiaWonToss = Math.random() < 0.5;
     const res = await this.pool.query(
       `UPDATE matches
        SET cycle = cycle + 1,
            status = 'live',
            current_innings = 1,
            target = NULL,
+           title = CASE WHEN id = 'demo' THEN 'India vs Australia (Demo)' ELSE title END,
+           team1_code = CASE WHEN id = 'demo' THEN 'IND' ELSE team1_code END,
+           team1_name = CASE WHEN id = 'demo' THEN 'India' ELSE team1_name END,
+           team2_code = CASE WHEN id = 'demo' THEN 'AUS' ELSE team2_code END,
+           team2_name = CASE WHEN id = 'demo' THEN 'Australia' ELSE team2_name END,
+           toss_winner_code = CASE WHEN id = 'demo' THEN $2 ELSE toss_winner_code END,
+           toss_winner_name = CASE WHEN id = 'demo' THEN $3 ELSE toss_winner_name END,
+           toss_decision = CASE WHEN id = 'demo' THEN $4 ELSE toss_decision END,
            updated_at = NOW()
        WHERE id = $1
        RETURNING *;`,
-      [matchId]
+      [matchId, indiaWonToss ? "IND" : "AUS", indiaWonToss ? "India" : "Australia", indiaWonToss ? "bat" : "field"]
     );
     const row = res.rows[0] as Record<string, unknown> | undefined;
     if (!row) {

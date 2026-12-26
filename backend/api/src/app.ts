@@ -49,7 +49,7 @@ export function createApp(deps: {
   app.use("/api", createAuthRouter({ store, config, rateLimiter }));
   app.use("/api", createMatchesRouter({ store, bus, aiProvider, config }));
   app.use("/api", createRealMatchesRouter({ sportScoreClient, rateLimiter }));
-  app.use("/api", createPredictionsRouter({ store, config }));
+  app.use("/api", createPredictionsRouter({ store, bus, config }));
   app.use("/api", createChatRouter({ store, bus, rateLimiter, aiProvider, config }));
   app.use("/api", createAskRouter({ store, rateLimiter, aiProvider, config }));
   app.use("/api", createPushRouter({ store, config }));

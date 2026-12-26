@@ -43,7 +43,7 @@ export function buildLeaderboardParams(
 export function scopePredictionsToMatch(
   predictions: PredictionsResponse | null,
   match: (Pick<MatchDetail, "id" | "cycle" | "currentInnings" | "status"> &
-    Partial<Pick<MatchDetail, "recentBalls">>) | null
+    Partial<Pick<MatchDetail, "recentBalls" | "score">>) | null
 ): PredictionsResponse | null {
   if (!predictions || !match || predictions.matchId !== match.id) {
     return null;
@@ -54,11 +54,30 @@ export function scopePredictionsToMatch(
       ball.innings === predictions.openOver?.innings &&
       ball.over >= predictions.openOver.over
   );
+  const latestBallOver =
+    match.recentBalls?.reduce(
+      (max, ball) =>
+        ball.cycle === match.cycle && ball.innings === match.currentInnings
+          ? Math.max(max, ball.over)
+          : max,
+      0
+    ) ?? 0;
+  let overIsAheadOfScore = false;
+  if (predictions.openOver && match.score) {
+    const completedOvers = Math.floor(match.score.legalBalls / 6);
+    const inCurrentOver = match.score.legalBalls % 6 > 0;
+    const currentOrStartedOver = Math.max(
+      inCurrentOver ? completedOvers + 1 : completedOvers,
+      latestBallOver
+    );
+    overIsAheadOfScore = predictions.openOver.over > currentOrStartedOver + 1;
+  }
   const openOver =
     match.status === "live" &&
     predictions.openOver &&
     predictions.openOver.innings === match.currentInnings &&
-    !overHasStarted
+    !overHasStarted &&
+    !overIsAheadOfScore
       ? predictions.openOver
       : null;
   const myPredictions = predictions.myPredictions.filter((p) => p.cycle === match.cycle);

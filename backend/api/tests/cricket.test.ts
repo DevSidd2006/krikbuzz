@@ -218,7 +218,7 @@ describe("Cricket rules engine", () => {
   });
 
   it("does not label bowler as catcher on caught dismissal without fielder data", () => {
-    expect(formatDismissal("caught", "J. Bumrah")).toBe("c (fielder not recorded) b J. Bumrah");
+    expect(formatDismissal("caught", "J. Bumrah")).toBe("caught b J. Bumrah");
     expect(formatDismissal("caught", "J. Bumrah")).not.toContain("c (J. Bumrah)");
   });
 

@@ -2,10 +2,12 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react"
 import { Link } from "react-router-dom";
 import { BucketPicker } from "../components/BucketPicker";
 import { RollingNumber } from "../components/RollingNumber";
+import { RunsPerOverChart } from "../components/RunsPerOverChart";
 import { PlayingXIPanel, ScorecardPanel } from "../components/ScorecardPanel";
 import { TeamFlag } from "../components/TeamFlag";
 import { api, ApiClientError } from "../lib/api";
 import { describeBallBadge, formatBallHeadline, formatTime } from "../lib/cricket";
+import { loadPinnedMatchIds, savePinnedMatchIds, togglePinnedMatchId } from "../lib/pinnedMatches";
 import type { PredictionBucket } from "../lib/types";
 import { useAuth } from "../state/AuthContext";
 import { useMatch } from "../state/MatchContext";
@@ -19,6 +21,7 @@ export function MatchCentrePage() {
     predictions,
     leaderboard,
     summaries,
+    selectMatch,
     loading,
     error,
     refreshAll,
@@ -28,6 +31,39 @@ export function MatchCentrePage() {
 
   const [bucket, setBucket] = useState<PredictionBucket>("6-10");
   const [pickMessage, setPickMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
+  const [showStickyScore, setShowStickyScore] = useState(false);
+  const [chartInnings, setChartInnings] = useState<1 | 2>(1);
+  const [pinnedIds, setPinnedIds] = useState<string[]>(() => loadPinnedMatchIds());
+  const broadcastRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    if (match) {
+      setChartInnings(match.currentInnings);
+    }
+  }, [match?.id, match?.currentInnings]);
+
+  const isPinned = match ? pinnedIds.includes(match.id) : false;
+  const handleTogglePin = () => {
+    if (!match) return;
+    setPinnedIds((prev) => {
+      const next = togglePinnedMatchId(prev, match.id);
+      savePinnedMatchIds(next);
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const el = broadcastRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const obs = new IntersectionObserver(
+      ([entry]) => {
+        if (entry) setShowStickyScore(!entry.isIntersecting);
+      },
+      { threshold: 0.05 }
+    );
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [match?.id]);
   const [submitting, setSubmitting] = useState(false);
   const [activeTab, setActiveTab] = useState<"live" | "scorecard" | "xi">("live");
   const [commentaryFilter, setCommentaryFilter] = useState<"all" | "wickets" | "boundaries">("all");
@@ -85,6 +121,16 @@ export function MatchCentrePage() {
     return true;
   }), [balls, commentaryFilter]);
 
+  const keyMoments = useMemo(() => {
+    if (!match) return [];
+    return balls
+      .filter((ball) =>
+        ball.innings === match.currentInnings &&
+        (ball.isWicket || ball.runsBatter === 4 || ball.runsBatter === 6)
+      )
+      .slice(0, 3);
+  }, [balls, match]);
+
   const existingPick = useMemo(() => {
     const open = predictions?.openOver;
     if (!open || !predictions) return null;
@@ -93,24 +139,28 @@ export function MatchCentrePage() {
 
   const handleQuickPick = async () => {
     if (!match || !predictions?.openOver || !token) return;
+    const requestedOver = predictions.openOver;
     setSubmitting(true);
     setPickMessage(null);
     try {
       await api.createPrediction(
         match.id,
         {
-          innings: predictions.openOver.innings,
-          over: predictions.openOver.over,
+          innings: requestedOver.innings,
+          over: requestedOver.over,
           bucket
         },
         token
       );
-      setPickMessage({ kind: "ok", text: `Saved ${bucket} for over ${predictions.openOver.over}.` });
+      setPickMessage({ kind: "ok", text: `Saved ${bucket} for over ${requestedOver.over}.` });
       await refreshPredictions();
     } catch (err) {
+      if (err instanceof ApiClientError && err.status === 409) await refreshPredictions();
       setPickMessage({
         kind: "err",
-        text: err instanceof ApiClientError ? err.message : "Could not save pick."
+        text: err instanceof ApiClientError && err.status === 409
+          ? `Over ${requestedOver.over} locked while your pick was being sent. Choose the next available over.`
+          : err instanceof ApiClientError ? err.message : "Could not save pick."
       });
     } finally {
       setSubmitting(false);
@@ -208,20 +258,65 @@ export function MatchCentrePage() {
 
   return (
     <>
-      <section className="broadcast-band" aria-label="Live scoreboard">
+      {showStickyScore && (
+        <div className="sticky-score-bar" role="region" aria-label="Pinned live score">
+          <div className="sticky-score-inner">
+            <div className="row" style={{ gap: 10, minWidth: 0 }}>
+              {match.status === "live" && <span className="live-pulse" aria-hidden="true" />}
+              <span className="team-abbr batting" aria-hidden="true">
+                {currentBattingCode}
+              </span>
+              <strong className="sticky-score-figure">
+                {match.score.runs}/{match.score.wickets}
+              </strong>
+              <span className="sticky-score-overs">({match.score.overs} ov)</span>
+              {match.status === "live" &&
+                match.currentInnings === 2 &&
+                match.score.runsNeeded !== null &&
+                match.score.ballsRemaining !== null && (
+                  <span className="sticky-score-chase">
+                    Need {match.score.runsNeeded} off {match.score.ballsRemaining}
+                  </span>
+                )}
+            </div>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+            >
+              Top
+            </button>
+          </div>
+        </div>
+      )}
+
+      <section ref={broadcastRef} className="broadcast-band" aria-label="Live scoreboard">
         <div className="broadcast-inner">
           <h1 className="sr-only">Live match centre — {match.title}</h1>
 
-          <div className="match-meta">
-            <span>
-              {match.title} · {match.format} · {match.currentInnings === 2 ? "2nd innings" : "1st innings"}
-              {match.target !== null ? ` · Target ${match.target}` : ""}
-            </span>
-            <div className="row" style={{ gap: 10 }}>
+          <div className="match-hero-topbar">
+            <Link className="match-switch-link" to="/matches">
+              ← Matches
+            </Link>
+            <nav className="match-breadcrumb" aria-label="Match context">
+              <span>{match.format}</span>
+              <span aria-hidden="true">·</span>
+              <span>{match.title}</span>
+              <span>
+                · {match.currentInnings === 2 ? "2nd innings" : "1st innings"}
+                {match.target !== null ? ` · Target ${match.target}` : ""}
+              </span>
+            </nav>
+            <div className="row" style={{ gap: 8 }}>
               <span className="match-status-label">{statusLabel}</span>
-              <Link className="match-switch-link" to="/matches">
-                All matches
-              </Link>
+              <button
+                type="button"
+                className={`btn btn-sm pin-btn${isPinned ? " is-pinned" : ""}`}
+                aria-pressed={isPinned}
+                onClick={handleTogglePin}
+              >
+                {isPinned ? "★ Pinned" : "☆ Pin"}
+              </button>
             </div>
           </div>
           {match.toss?.summary && <p className="toss-line">{match.toss.summary}</p>}
@@ -342,222 +437,271 @@ export function MatchCentrePage() {
       </section>
 
       <main id="main" className="page">
-        <div className="centre-tabs" role="tablist" aria-label="Match centre views">
-          <button
-            ref={liveTabRef}
-            id="tab-live"
-            type="button"
-            role="tab"
-            className={`centre-tab${activeTab === "live" ? " is-active" : ""}`}
-            aria-selected={activeTab === "live"}
-            aria-controls="panel-live"
-            tabIndex={activeTab === "live" ? 0 : -1}
-            onClick={() => setActiveTab("live")}
-            onKeyDown={handleTabKeyDown}
-          >
-            Live
-          </button>
-          <button
-            ref={scorecardTabRef}
-            id="tab-scorecard"
-            type="button"
-            role="tab"
-            className={`centre-tab${activeTab === "scorecard" ? " is-active" : ""}`}
-            aria-selected={activeTab === "scorecard"}
-            aria-controls="panel-scorecard"
-            tabIndex={activeTab === "scorecard" ? 0 : -1}
-            onClick={() => setActiveTab("scorecard")}
-            onKeyDown={handleTabKeyDown}
-          >
-            Scorecard
-          </button>
-          <button
-            ref={xiTabRef}
-            id="tab-xi"
-            type="button"
-            role="tab"
-            className={`centre-tab${activeTab === "xi" ? " is-active" : ""}`}
-            aria-selected={activeTab === "xi"}
-            aria-controls="panel-xi"
-            tabIndex={activeTab === "xi" ? 0 : -1}
-            onClick={() => setActiveTab("xi")}
-            onKeyDown={handleTabKeyDown}
-          >
-            Playing XI
-          </button>
-        </div>
+        <div className="match-detail-grid">
+          <div className="stack match-detail-main">
+            <div className="centre-tabs" role="tablist" aria-label="Match centre views">
+              <button
+                ref={liveTabRef}
+                id="tab-live"
+                type="button"
+                role="tab"
+                className={`centre-tab${activeTab === "live" ? " is-active" : ""}`}
+                aria-selected={activeTab === "live"}
+                aria-controls="panel-live"
+                tabIndex={activeTab === "live" ? 0 : -1}
+                onClick={() => setActiveTab("live")}
+                onKeyDown={handleTabKeyDown}
+              >
+                Live
+              </button>
+              <button
+                ref={scorecardTabRef}
+                id="tab-scorecard"
+                type="button"
+                role="tab"
+                className={`centre-tab${activeTab === "scorecard" ? " is-active" : ""}`}
+                aria-selected={activeTab === "scorecard"}
+                aria-controls="panel-scorecard"
+                tabIndex={activeTab === "scorecard" ? 0 : -1}
+                onClick={() => setActiveTab("scorecard")}
+                onKeyDown={handleTabKeyDown}
+              >
+                Scorecard
+              </button>
+              <button
+                ref={xiTabRef}
+                id="tab-xi"
+                type="button"
+                role="tab"
+                className={`centre-tab${activeTab === "xi" ? " is-active" : ""}`}
+                aria-selected={activeTab === "xi"}
+                aria-controls="panel-xi"
+                tabIndex={activeTab === "xi" ? 0 : -1}
+                onClick={() => setActiveTab("xi")}
+                onKeyDown={handleTabKeyDown}
+              >
+                Playing XI
+              </button>
+            </div>
 
-        {activeTab === "live" && (
-        <div id="panel-live" role="tabpanel" aria-labelledby="tab-live" className="split match-grid">
-          <div className="stack">
-            <section className="sheet order-crease" aria-labelledby="crease-title">
-              <div className="sheet-head">
-                <h2 className="sheet-title" id="crease-title">
-                  At the crease
-                </h2>
-                <span className="sheet-meta">Legal balls only in overs</span>
-              </div>
-              <div className="table-wrap">
-                <table>
-                  <thead>
-                    <tr>
-                      <th scope="col">Batter</th>
-                      <th scope="col" className="num">R</th>
-                      <th scope="col" className="num">B</th>
-                      <th scope="col" className="num">4s</th>
-                      <th scope="col" className="num">6s</th>
-                      <th scope="col" className="num">SR</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {match.batters.length === 0 ? (
-                      <tr>
-                        <td colSpan={6} className="empty-cell">
-                          Waiting for first delivery.
-                        </td>
-                      </tr>
-                    ) : (
-                      match.batters.map((batter) => (
-                        <tr key={batter.name}>
-                          <td>
-                            {batter.onStrike ? <strong>{batter.name}*</strong> : batter.name}
-                          </td>
-                          <td className="num">
-                            <strong>{batter.runs}</strong>
-                          </td>
-                          <td className="num">{batter.balls}</td>
-                          <td className="num">{batter.fours}</td>
-                          <td className="num">{batter.sixes}</td>
-                          <td className="num">{batter.strikeRate.toFixed(1)}</td>
+            {activeTab === "live" && (
+              <div id="panel-live" role="tabpanel" aria-labelledby="tab-live" className="stack">
+                <section className="sheet order-crease" aria-labelledby="crease-title">
+                  <div className="sheet-head">
+                    <h2 className="sheet-title" id="crease-title">
+                      At the crease
+                    </h2>
+                    <span className="sheet-meta">Legal balls only in overs</span>
+                  </div>
+                  <div className="table-wrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th scope="col">Batter</th>
+                          <th scope="col" className="num">R</th>
+                          <th scope="col" className="num">B</th>
+                          <th scope="col" className="num">4s</th>
+                          <th scope="col" className="num">6s</th>
+                          <th scope="col" className="num">SR</th>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
-              <div className="table-foot">
-                <span>
-                  Bowling: <strong style={{ color: "var(--text)" }}>{match.bowler.name}</strong>
-                </span>
-                <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                  {match.bowler.overs}–{match.bowler.maidens}–{match.bowler.runs}–{match.bowler.wickets} · Econ{" "}
-                  {match.bowler.economy.toFixed(2)}
-                </span>
-              </div>
-            </section>
+                      </thead>
+                      <tbody>
+                        {match.batters.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="empty-cell">
+                              Waiting for first delivery.
+                            </td>
+                          </tr>
+                        ) : (
+                          match.batters.map((batter) => (
+                            <tr key={batter.name}>
+                              <td>
+                                {batter.onStrike ? <strong>{batter.name}*</strong> : batter.name}
+                              </td>
+                              <td className="num">
+                                <strong>{batter.runs}</strong>
+                              </td>
+                              <td className="num">{batter.balls}</td>
+                              <td className="num">{batter.fours}</td>
+                              <td className="num">{batter.sixes}</td>
+                              <td className="num">{batter.strikeRate.toFixed(1)}</td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  <div className="table-foot">
+                    <span>
+                      Bowling: <strong style={{ color: "var(--text)" }}>{match.bowler.name}</strong>
+                    </span>
+                    <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                      {match.bowler.overs}–{match.bowler.maidens}–{match.bowler.runs}–{match.bowler.wickets} · Econ{" "}
+                      {match.bowler.economy.toFixed(2)}
+                    </span>
+                  </div>
+                </section>
 
-            {summaries.length > 0 && (
-              <section className="sheet order-summary" aria-labelledby="summary-title">
-                <div className="sheet-head">
-                  <h2 className="sheet-title" id="summary-title">
-                    Innings summary
-                  </h2>
-                  <span className="sheet-meta">Generated from recorded balls</span>
-                </div>
-                <div className="sheet-body stack" style={{ gap: 10 }}>
-                  {summaries.map((sum) => (
-                    <div key={sum.innings}>
-                      <div className="between" style={{ marginBottom: 4 }}>
-                        <span style={{ fontWeight: 600, fontSize: 12.5 }}>
-                          Innings {sum.innings}
-                        </span>
-                        <span className="sheet-meta">
-                          {formatTime(sum.generatedAt) ? `${formatTime(sum.generatedAt)} · ` : ""}
-                          {sum.source === "llm" ? "AI summary" : "Match summary"}
-                        </span>
-                      </div>
-                      <ul className="summary-list">
-                        {sum.highlights.map((h, idx) => (
-                          <li key={idx}>{h}</li>
-                        ))}
-                      </ul>
+                {summaries.length > 0 && (
+                  <section className="sheet order-summary" aria-labelledby="summary-title">
+                    <div className="sheet-head">
+                      <h2 className="sheet-title" id="summary-title">
+                        Innings summary
+                      </h2>
+                      <span className="sheet-meta">Generated from recorded balls</span>
                     </div>
-                  ))}
-                </div>
-              </section>
+                    <div className="sheet-body stack" style={{ gap: 10 }}>
+                      {summaries.map((sum) => (
+                        <div key={sum.innings}>
+                          <div className="between" style={{ marginBottom: 4 }}>
+                            <span style={{ fontWeight: 600, fontSize: 12.5 }}>
+                              Innings {sum.innings}
+                            </span>
+                            <span className="sheet-meta">
+                              {formatTime(sum.generatedAt) ? `${formatTime(sum.generatedAt)} · ` : ""}
+                              {sum.source === "llm" ? "AI summary" : "Match summary"}
+                            </span>
+                          </div>
+                          <ul className="summary-list">
+                            {sum.highlights.map((h, idx) => (
+                              <li key={idx}>{h}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                )}
+
+                {keyMoments.length > 0 && (
+                  <section className="sheet" aria-labelledby="key-moments-title">
+                    <div className="sheet-head">
+                      <h2 className="sheet-title" id="key-moments-title">Key moments</h2>
+                      <span className="sheet-meta">Latest wickets and boundaries this innings</span>
+                    </div>
+                    <ol className="key-moments-list">
+                      {keyMoments.map((ball) => {
+                        const badge = describeBallBadge(ball);
+                        return (
+                          <li key={ball.seq} className="key-moment">
+                            <span className="over-ref">{ball.overDisplay}</span>
+                            <span className={badge.className} role="img" aria-label={badge.ariaLabel}>
+                              {badge.label}
+                            </span>
+                            <span className="key-moment-copy">
+                              <strong>{formatBallHeadline(ball)}</strong>
+                              <span>{ball.scoreSnapshot.runs}/{ball.scoreSnapshot.wickets} after {ball.scoreSnapshot.overs} ov</span>
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </section>
+                )}
+
+                <section className="sheet order-commentary" aria-labelledby="feed-title">
+                  <div className="sheet-head">
+                    <h2 className="sheet-title" id="feed-title">
+                      Commentary
+                    </h2>
+                    <span className="sheet-meta">Latest ball first</span>
+                  </div>
+
+                  <div className="commentary-filters" role="group" aria-label="Filter commentary">
+                    {(["all", "wickets", "boundaries"] as const).map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        className={`filter-btn${commentaryFilter === option ? " is-active" : ""}`}
+                        aria-pressed={commentaryFilter === option}
+                        onClick={() => setCommentaryFilter(option)}
+                      >
+                        {option === "all" ? "All balls" : option === "wickets" ? "Wickets" : "Boundaries"}
+                      </button>
+                    ))}
+                  </div>
+
+                  {balls.length === 0 ? (
+                    <div className="sheet-body">
+                      <div className="empty-state compact">
+                        <p className="empty-title">No balls bowled yet</p>
+                        <p className="sheet-meta">Live updates start automatically with the first delivery.</p>
+                      </div>
+                    </div>
+                  ) : visibleBalls.length === 0 ? (
+                    <div className="sheet-body empty-state compact">
+                      <p className="empty-title">No {commentaryFilter} yet</p>
+                    </div>
+                  ) : (
+                    visibleBalls.map((ball, idx) => {
+                      const badge = describeBallBadge(ball);
+                      const prev = visibleBalls[idx - 1];
+                      const showInningsDivider = commentaryFilter === "all" && prev && prev.innings !== ball.innings;
+                      const showOverDivider =
+                        commentaryFilter === "all" && prev && prev.over !== ball.over && prev.innings === ball.innings;
+                      return (
+                        <div key={ball.seq}>
+                          {showInningsDivider && (
+                            <div className="over-divider">
+                              <span>End of innings {ball.innings}</span>
+                              <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                                {ball.scoreSnapshot.runs}/{ball.scoreSnapshot.wickets} ({ball.scoreSnapshot.overs} ov)
+                              </span>
+                            </div>
+                          )}
+                          {showOverDivider && (
+                            <div className="over-divider">
+                              <span>End of over {ball.over}</span>
+                              <span style={{ fontVariantNumeric: "tabular-nums" }}>
+                                {ball.scoreSnapshot.runs}/{ball.scoreSnapshot.wickets} ({ball.scoreSnapshot.overs} ov)
+                              </span>
+                            </div>
+                          )}
+                          <article className={`ball-row${idx === 0 ? " is-latest" : ""}`}>
+                            <span className="over-ref">{ball.overDisplay}</span>
+                            <span
+                              className={badge.className}
+                              role="img"
+                              aria-label={badge.ariaLabel}
+                              title={badge.ariaLabel}
+                            >
+                              {badge.label}
+                            </span>
+                            <div>
+                              <p className="ball-copy">
+                                <strong>{formatBallHeadline(ball)}</strong>
+                              </p>
+                              {ball.commentary ? (
+                                <p className="ball-note">{ball.commentary}</p>
+                              ) : (
+                                <p className="ball-note" aria-live="polite">
+                                  Generating commentary…
+                                </p>
+                              )}
+                            </div>
+                          </article>
+                        </div>
+                      );
+                    })
+                  )}
+                </section>
+              </div>
             )}
 
-            <section className="sheet order-commentary" aria-labelledby="feed-title">
-              <div className="sheet-head">
-                <h2 className="sheet-title" id="feed-title">
-                  Commentary
-                </h2>
-                <span className="sheet-meta">Latest ball first</span>
+            {activeTab === "scorecard" && (
+              <div id="panel-scorecard" role="tabpanel" aria-labelledby="tab-scorecard">
+                <ScorecardPanel scorecard={match.scorecard} />
               </div>
+            )}
 
-              <div className="commentary-filters" role="group" aria-label="Filter commentary">
-                {(["all", "wickets", "boundaries"] as const).map((option) => (
-                  <button key={option} type="button" className={`filter-btn${commentaryFilter === option ? " is-active" : ""}`}
-                    aria-pressed={commentaryFilter === option} onClick={() => setCommentaryFilter(option)}>
-                    {option === "all" ? "All balls" : option === "wickets" ? "Wickets" : "Boundaries"}
-                  </button>
-                ))}
+            {activeTab === "xi" && (
+              <div id="panel-xi" role="tabpanel" aria-labelledby="tab-xi">
+                <PlayingXIPanel playingXI={match.playingXI} />
               </div>
-
-              {balls.length === 0 ? (
-                <div className="sheet-body">
-                  <div className="empty-state compact">
-                    <p className="empty-title">No balls bowled yet</p>
-                    <p className="sheet-meta">Live updates start automatically with the first delivery.</p>
-                  </div>
-                </div>
-              ) : visibleBalls.length === 0 ? (
-                <div className="sheet-body empty-state compact"><p className="empty-title">No {commentaryFilter} yet</p></div>
-              ) : (
-                visibleBalls.map((ball, idx) => {
-                  const badge = describeBallBadge(ball);
-                  const prev = visibleBalls[idx - 1];
-                  const showInningsDivider = prev && prev.innings !== ball.innings;
-                  const showOverDivider = prev && prev.over !== ball.over && prev.innings === ball.innings;
-                  return (
-                    <div key={ball.seq}>
-                      {showInningsDivider && (
-                        <div className="over-divider">
-                          <span>End of innings {ball.innings}</span>
-                          <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                            {ball.scoreSnapshot.runs}/{ball.scoreSnapshot.wickets} ({ball.scoreSnapshot.overs} ov)
-                          </span>
-                        </div>
-                      )}
-                      {showOverDivider && (
-                        <div className="over-divider">
-                          <span>End of over {ball.over}</span>
-                          <span style={{ fontVariantNumeric: "tabular-nums" }}>
-                            {ball.scoreSnapshot.runs}/{ball.scoreSnapshot.wickets} ({ball.scoreSnapshot.overs} ov)
-                          </span>
-                        </div>
-                      )}
-                      <article className={`ball-row${idx === 0 ? " is-latest" : ""}`}>
-                        <span className="over-ref">{ball.overDisplay}</span>
-                        <span
-                          className={badge.className}
-                          role="img"
-                          aria-label={badge.ariaLabel}
-                          title={badge.ariaLabel}
-                        >
-                          {badge.label}
-                        </span>
-                        <div>
-                          <p className="ball-copy">
-                            <strong>{formatBallHeadline(ball)}</strong>
-                          </p>
-                          {ball.commentary ? (
-                            <p className="ball-note">{ball.commentary}</p>
-                          ) : (
-                            <p className="ball-note" aria-live="polite">
-                              Generating commentary…
-                            </p>
-                          )}
-                        </div>
-                      </article>
-                    </div>
-                  );
-                })
-              )}
-            </section>
+            )}
           </div>
 
-          <aside className="stack" aria-label="Match sidebar">
+          <aside className="stack match-detail-rail" aria-label="Match insights and predictions">
             <section className="sheet order-predict" aria-labelledby="prediction-title">
               <div className="sheet-head">
                 <h2 className="sheet-title" id="prediction-title">
@@ -611,6 +755,81 @@ export function MatchCentrePage() {
                     {pickMessage.text}
                   </div>
                 )}
+              </div>
+            </section>
+
+            <section className="sheet" aria-labelledby="match-info-title">
+              <div className="sheet-head">
+                <h2 className="sheet-title" id="match-info-title">
+                  Match info
+                </h2>
+                <span className="sheet-meta">{match.format}</span>
+              </div>
+              <div className="sheet-body">
+                <dl className="match-info-list">
+                  <div>
+                    <dt>Status</dt>
+                    <dd>{statusLabel}</dd>
+                  </div>
+                  <div>
+                    <dt>Innings</dt>
+                    <dd>Innings {match.currentInnings}</dd>
+                  </div>
+                  {match.target !== null && (
+                    <div>
+                      <dt>Target</dt>
+                      <dd>{match.target} runs</dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt>Run rate</dt>
+                    <dd>{match.score.runRate.toFixed(2)}</dd>
+                  </div>
+                  {match.toss?.summary && (
+                    <div>
+                      <dt>Toss</dt>
+                      <dd>{match.toss.summary}</dd>
+                    </div>
+                  )}
+                </dl>
+              </div>
+            </section>
+
+            <section className="sheet" aria-labelledby="rpo-title">
+              <div className="sheet-head">
+                <h2 className="sheet-title" id="rpo-title">
+                  Runs per Over
+                </h2>
+                <div className="filter-group" role="group" aria-label="Chart innings">
+                  <button
+                    type="button"
+                    className={`filter-btn${chartInnings === 1 ? " is-active" : ""}`}
+                    aria-pressed={chartInnings === 1}
+                    onClick={() => setChartInnings(1)}
+                  >
+                    1st Inn
+                  </button>
+                  <button
+                    type="button"
+                    className={`filter-btn${chartInnings === 2 ? " is-active" : ""}`}
+                    aria-pressed={chartInnings === 2}
+                    onClick={() => setChartInnings(2)}
+                  >
+                    2nd Inn
+                  </button>
+                </div>
+              </div>
+              <div className="sheet-body">
+                <RunsPerOverChart
+                  balls={balls}
+                  innings={chartInnings}
+                  cycle={match.cycle}
+                  teamCode={
+                    chartInnings === 2
+                      ? match.innings2Score?.teamCode ?? activeMatchMeta?.battingTeam.code ?? "INN2"
+                      : match.innings1Score.teamCode
+                  }
+                />
               </div>
             </section>
 
@@ -670,32 +889,55 @@ export function MatchCentrePage() {
                 <span className="sheet-meta">Grounded in this match</span>
               </div>
               <div className="sheet-body row">
-                <Link className="btn btn-sm" to="/chat?q=Top%20scorer%3F">
+                <Link className="btn btn-sm" to="/chat?q=Top%20scorer%3F&auto=1">
                   Top scorer?
                 </Link>
-                <Link className="btn btn-sm" to="/chat?q=Last%20wicket%3F">
+                <Link className="btn btn-sm" to="/chat?q=Last%20wicket%3F&auto=1">
                   Last wicket?
                 </Link>
-                <Link className="btn btn-sm" to="/chat?q=Extras%20this%20innings%3F">
+                <Link className="btn btn-sm" to="/chat?q=Extras%20this%20innings%3F&auto=1">
                   Extras?
                 </Link>
               </div>
             </section>
+
+            {matches.length > 1 && (
+              <section className="sheet" aria-labelledby="rail-matches-title">
+                <div className="sheet-head">
+                  <h2 className="sheet-title" id="rail-matches-title">
+                    Fixtures
+                  </h2>
+                  <Link to="/matches" className="touch-link" style={{ fontSize: 12, fontWeight: 600 }}>
+                    All matches
+                  </Link>
+                </div>
+                <div className="rail-matches-list">
+                  {matches.map((item) => {
+                    const isCurrent = item.id === match.id;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        className={`rail-match-item${isCurrent ? " is-active" : ""}`}
+                        aria-current={isCurrent ? "true" : undefined}
+                        onClick={() => selectMatch(item.id)}
+                      >
+                        <span className="rail-match-teams">
+                          {item.battingTeam.code} v {item.bowlingTeam.code}
+                        </span>
+                        <span className="rail-match-score">
+                          {item.status === "upcoming"
+                            ? "Upcoming"
+                            : `${item.battingTeam.runs}/${item.battingTeam.wickets} (${item.battingTeam.overs})`}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+            )}
           </aside>
         </div>
-        )}
-
-        {activeTab === "scorecard" && (
-          <div id="panel-scorecard" role="tabpanel" aria-labelledby="tab-scorecard">
-            <ScorecardPanel scorecard={match.scorecard} />
-          </div>
-        )}
-
-        {activeTab === "xi" && (
-          <div id="panel-xi" role="tabpanel" aria-labelledby="tab-xi">
-            <PlayingXIPanel playingXI={match.playingXI} />
-          </div>
-        )}
 
         <footer className="footnote">
           <span>Krikbuzz · Live Cricket Scoreboard</span>

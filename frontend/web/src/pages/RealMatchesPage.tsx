@@ -254,11 +254,11 @@ export function RealMatchesPage() {
           <h1 className="page-title">Real Matches</h1>
           <p className="page-lede">
             Live, upcoming, and completed cricket scores sourced from SportScore. Team totals and status only — ball-by-ball commentary, scorecards, and Playing XI are not provided.{" "}
-            Switch to the demo simulator for those features.
+            Switch to the demo match for those features.
           </p>
           <nav className="feed-switch" aria-label="Score source">
-            <Link to="/matches">Demo simulator</Link>
-            <span aria-current="page">Real scores</span>
+            <Link to="/matches">Demo match</Link>
+            <span aria-current="page">Real match</span>
           </nav>
         </div>
 

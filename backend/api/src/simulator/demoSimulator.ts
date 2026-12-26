@@ -97,14 +97,15 @@ async function runAsyncPostCommitAi(params: {
   ball: BallEvent;
   /** Match state as of this ball's commit, before any later demo cycle reset. */
   matchAtBall: MatchRecord;
+  dismissedBatterRuns?: number;
   inningsCompleted: { innings: 1 | 2 } | null;
   store: ApiStore;
   bus: RealtimeBus;
   aiProvider: AiProvider;
 }): Promise<void> {
-  const { matchId, ball, matchAtBall, inningsCompleted, store, bus, aiProvider } = params;
+  const { matchId, ball, matchAtBall, dismissedBatterRuns, inningsCompleted, store, bus, aiProvider } = params;
   try {
-    const commentary = await aiProvider.generateBallCommentary(ball);
+    const commentary = await aiProvider.generateBallCommentary(ball, dismissedBatterRuns);
     await store.updateBallCommentary(matchId, ball.seq, commentary);
     await bus.publish(matchId, {
       type: "commentary",
@@ -258,6 +259,11 @@ export async function ingestSimulatedDelivery(params: {
       matchId,
       ball,
       matchAtBall: updatedMatch,
+      ...(ball.isWicket ? {
+        dismissedBatterRuns: cycleBalls
+          .filter((previous) => previous.innings === ball.innings && previous.batter === ball.outBatter)
+          .reduce((runs, previous) => runs + previous.runsBatter, ball.batter === ball.outBatter ? ball.runsBatter : 0)
+      } : {}),
       inningsCompleted: prepared.inningsCompleted,
       store,
       bus,

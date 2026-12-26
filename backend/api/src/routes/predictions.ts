@@ -12,7 +12,7 @@ import {
   getNextOpenPredictionOver
 } from "../domain/predictions.js";
 import { AppError, PredictionBodySchema } from "../domain/types.js";
-import type { ApiStore } from "../store/types.js";
+import type { ApiStore, RealtimeBus } from "../store/types.js";
 import { asyncHandler, getMatchIdParam, parseSchema } from "./helpers.js";
 
 const LeaderboardQuerySchema = z.object({
@@ -23,9 +23,10 @@ const LeaderboardQuerySchema = z.object({
 
 export function createPredictionsRouter(params: {
   store: ApiStore;
+  bus: RealtimeBus;
   config: AppConfig;
 }): Router {
-  const { store, config } = params;
+  const { store, bus, config } = params;
   const router = Router();
 
   router.post(
@@ -63,6 +64,20 @@ export function createPredictionsRouter(params: {
         over: body.over,
         bucket: body.bucket
       });
+
+      try {
+        await bus.publish(match.id, {
+          type: "prediction_update",
+          matchId: match.id,
+          innings: requestedInnings,
+          over: body.over,
+          status: "open",
+          actualRuns: null,
+          actualBucket: null
+        });
+      } catch {
+        // The prediction was committed; a realtime outage must not turn success into a retry.
+      }
 
       res.status(201).json({ prediction });
     })

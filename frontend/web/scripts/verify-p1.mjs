@@ -508,6 +508,90 @@ try {
   assert.match(realPageSource, /visibilitychange/, 'must pause/resume auto-refresh on tab visibility');
   assert.match(realPageSource, /detail\.stale/, 'must display stale notice when detail is cached stale');
 
+  // 5. Over-boundary prediction sync & sidebar rolling-number clipping guards
+  const over20Preds = {
+    matchId: 'demo',
+    openOver: {
+      innings: 1,
+      over: 20,
+      locksOnBall: '19.1',
+      totalPicks: 4,
+      distribution: { '0-5': 25, '6-10': 50, '11+': 25 }
+    },
+    myPredictions: []
+  };
+  const at18_0 = scopePredictionsToMatch(over20Preds, {
+    id: 'demo',
+    cycle: 1,
+    currentInnings: 1,
+    status: 'live',
+    score: { ...baseMatch.score, legalBalls: 108, overs: '18.0' },
+    recentBalls: [{ ...ball101, cycle: 1, innings: 1, over: 18, seq: 108 }]
+  });
+  assert.equal(at18_0.openOver, null, 'Over 20 openOver must not render while score header is still at 18.0 ov');
+
+  const at18_1 = scopePredictionsToMatch(over20Preds, {
+    id: 'demo',
+    cycle: 1,
+    currentInnings: 1,
+    status: 'live',
+    score: { ...baseMatch.score, legalBalls: 109, overs: '18.1' },
+    recentBalls: [{ ...ball101, cycle: 1, innings: 1, over: 19, seq: 109 }]
+  });
+  assert.equal(at18_1.openOver?.over, 20, 'Over 20 openOver must reveal once score header reaches 18.1 ov');
+
+  const over19Preds = {
+    ...over20Preds,
+    openOver: { ...over20Preds.openOver, over: 19, locksOnBall: '18.1' }
+  };
+  const at18_0WithOver19 = scopePredictionsToMatch(over19Preds, {
+    id: 'demo',
+    cycle: 1,
+    currentInnings: 1,
+    status: 'live',
+    score: { ...baseMatch.score, legalBalls: 108, overs: '18.0' },
+    recentBalls: [{ ...ball101, cycle: 1, innings: 1, over: 18, seq: 108 }]
+  });
+  assert.equal(at18_0WithOver19.openOver?.over, 19, 'Over 19 openOver remains valid at 18.0 ov');
+
+  const cssSource = fs.readFileSync(path.join(root, 'src/styles.css'), 'utf8');
+  assert.match(cssSource, /\.roll-num\s*\{[^}]*vertical-align:\s*baseline;/s, '.roll-num must align on baseline');
+  assert.match(cssSource, /\.roll-num\s*\{[^}]*overflow-y:\s*clip;/s, '.roll-num must clip only vertically');
+  const layoutSource = fs.readFileSync(path.join(root, 'src/components/Layout.tsx'), 'utf8');
+  assert.match(
+    layoutSource,
+    /key=\{\`\$\{match\.id\}-\$\{match\.cycle\}-\$\{match\.currentInnings\}\`\}/,
+    'sidebar-match-score must reset RollingNumber state across match/cycle/innings rollovers'
+  );
+
+  // 6. Score-site inspired UI/UX additions: pinnedMatches grouping, quick ticker, Ctrl+K modal, sticky score bar
+  const pinnedMod = await importTs('src/lib/pinnedMatches.ts');
+  const { groupMatchesByFormat, togglePinnedMatchId } = pinnedMod;
+  assert.deepEqual(togglePinnedMatchId([], 'm1'), ['m1']);
+  assert.deepEqual(togglePinnedMatchId(['m1', 'm2'], 'm1'), ['m2']);
+
+  const sampleList = [
+    { id: 'm1', title: 'T20 A', format: 'T20', status: 'live' },
+    { id: 'm2', title: 'ODI B', format: 'ODI', status: 'upcoming' },
+    { id: 'm3', title: 'T20 C', format: 'T20', status: 'completed' }
+  ];
+  const grouped = groupMatchesByFormat(sampleList, new Set(['m2']));
+  assert.equal(grouped[0].id, 'pinned');
+  assert.deepEqual(grouped[0].items.map((m) => m.id), ['m2']);
+  assert.equal(grouped[1].label, 'T20');
+  assert.deepEqual(grouped[1].items.map((m) => m.id), ['m1', 'm3']);
+
+  assert.match(layoutSource, /match-ticker/, 'Layout must include top match-ticker quick switcher');
+  assert.match(layoutSource, /QuickJumpModal/, 'Layout must include Ctrl+K QuickJumpModal');
+  const matchesPageSource = fs.readFileSync(path.join(root, 'src/pages/MatchesPage.tsx'), 'utf8');
+  assert.match(matchesPageSource, /fixture-group-head/, 'MatchesPage must group matches with collapsible headers');
+  assert.match(matchesPageSource, /handleTogglePin/, 'MatchesPage must support pinning matches');
+  assert.match(matchesPageSource, /match-preview-panel/, 'MatchesPage must include Sofascore-style preview panel');
+  const matchCentreSource = fs.readFileSync(path.join(root, 'src/pages/MatchCentrePage.tsx'), 'utf8');
+  assert.match(matchCentreSource, /sticky-score-bar/, 'MatchCentrePage must include sticky score bar on scroll');
+  assert.match(matchCentreSource, /match-detail-grid/, 'MatchCentrePage must use 2-column detail grid');
+  assert.match(matchCentreSource, /RunsPerOverChart/, 'MatchCentrePage must render RunsPerOverChart');
+
   console.log('PASS: All frontend P1 verification checks passed.');
 } finally {
   fs.rmSync(tmpDir, { recursive: true, force: true });

@@ -220,7 +220,7 @@ describe("Krikbuzz API contracts", () => {
       .send({ question: "Who is the top scorer?" });
     expect(topScorer.status).toBe(200);
     expect(topScorer.body.grounded).toBe(true);
-    expect(topScorer.body.answer).toContain("V. Kohli");
+    expect(topScorer.body.answer).toContain("R. Sharma");
     expect(topScorer.body.answer).toContain("7 runs");
 
     const weather = await request(ctx.app)
@@ -281,10 +281,10 @@ describe("Krikbuzz API contracts", () => {
     expect(matchRes.body.match.currentInnings).toBe(2);
     expect(matchRes.body.match.target).toBe(7);
     expect(matchRes.body.match.toss).toEqual({
-      winnerCode: "BLR",
-      winnerName: "Bengaluru XI",
+      winnerCode: "IND",
+      winnerName: "India",
       decision: "bat",
-      summary: "Bengaluru XI won the toss and elected to bat"
+      summary: "India won the toss and elected to bat"
     });
     expect(matchRes.body.match.result).toBeNull();
     expect(matchRes.body.match.playingXI.team1.players).toHaveLength(11);
@@ -301,8 +301,8 @@ describe("Krikbuzz API contracts", () => {
     expect(matchRes.body.match.scorecard[1].innings).toBe(2);
     expect(matchRes.body.match.scorecard[1].yetToBat).toHaveLength(9);
     expect(matchRes.body.match.innings2Score).toMatchObject({
-      teamCode: "MUM",
-      teamName: "Mumbai XI",
+      teamCode: "AUS",
+      teamName: "Australia",
       runs: 0,
       wickets: 0,
       overs: "0.0"
@@ -333,12 +333,12 @@ describe("Krikbuzz API contracts", () => {
     expect(winningSim.body.match.status).toBe("completed");
     expect(winningSim.body.result).toEqual({
       outcome: "win",
-      winnerCode: "MUM",
-      winnerName: "Mumbai XI",
+      winnerCode: "AUS",
+      winnerName: "Australia",
       winBy: "wickets",
       margin: 10,
       ballsRemaining: 118,
-      summary: "Mumbai XI won by 10 wickets (118 balls remaining)"
+      summary: "Australia won by 10 wickets (118 balls remaining)"
     });
     const lastSeqBeforeRollover = winningSim.body.ball.seq as number;
 
@@ -349,10 +349,10 @@ describe("Krikbuzz API contracts", () => {
     expect(completedListRes.status).toBe(200);
     expect(completedListRes.body.matches[0].result).toEqual(winningSim.body.result);
     expect(completedListRes.body.matches[0].toss).toEqual({
-      winnerCode: "BLR",
-      winnerName: "Bengaluru XI",
+      winnerCode: "IND",
+      winnerName: "India",
       decision: "bat",
-      summary: "Bengaluru XI won the toss and elected to bat"
+      summary: "India won the toss and elected to bat"
     });
 
     // Next simulated delivery on demo rolls to cycle 2 with seq strictly increasing
@@ -519,7 +519,7 @@ describe("Krikbuzz API contracts", () => {
         expect(res.status).toBe(200);
         expect(res.body.matches).toHaveLength(1);
         expect(res.body.matches[0].battingTeam).toMatchObject({
-          code: "BLR",
+          code: "IND",
           runs: 0,
           overs: "0.0"
         });
@@ -547,7 +547,7 @@ describe("Krikbuzz API contracts", () => {
       expect(afterBall.status).toBe(200);
       expect(afterBall.body.matches[0].lastSeq).toBe(1);
       expect(afterBall.body.matches[0].battingTeam).toMatchObject({
-        code: "BLR",
+        code: "IND",
         runs: 4,
         wickets: 0,
         overs: "0.1",
@@ -565,7 +565,7 @@ describe("Krikbuzz API contracts", () => {
       const afterReset = await request(ctx.app).get("/api/matches");
       expect(afterReset.status).toBe(200);
       expect(afterReset.body.matches[0].battingTeam).toMatchObject({
-        code: "BLR",
+        code: "IND",
         runs: 0,
         wickets: 0,
         overs: "0.0",
@@ -602,15 +602,15 @@ describe("Krikbuzz API contracts", () => {
       .set("Authorization", `Bearer ${token}`)
       .send({ runsBatter: 0, isWicket: true, dismissalType: "run_out", outBatterRole: "non_striker" });
     expect(ro1.status).toBe(201);
-    expect(ro1.body.ball.outBatter).toBe("F. Du Plessis");
+    expect(ro1.body.ball.outBatter).toBe("Y. Jaiswal");
 
-    // Striker run out (V. Kohli stays on strike after F. Du Plessis is run out)
+    // Striker run out (R. Sharma stays on strike after Y. Jaiswal is run out)
     const ro2 = await request(ctx.app)
       .post("/api/matches/demo/simulate")
       .set("Authorization", `Bearer ${token}`)
       .send({ runsBatter: 0, isWicket: true, dismissalType: "run_out", outBatterRole: "striker" });
     expect(ro2.status).toBe(201);
-    expect(ro2.body.ball.outBatter).toBe("V. Kohli");
+    expect(ro2.body.ball.outBatter).toBe("R. Sharma");
 
     // Caught dismissal (no fielder data recorded -> must not credit bowler as catcher)
     const caught = await request(ctx.app)
@@ -624,23 +624,23 @@ describe("Krikbuzz API contracts", () => {
     const sc = detail.body.match.scorecard[0];
     expect(sc.fallOfWickets[0]).toMatchObject({
       wicketNumber: 1,
-      batter: "F. Du Plessis",
+      batter: "Y. Jaiswal",
       dismissalType: "run_out",
       bowler: null
     });
     expect(sc.fallOfWickets[1]).toMatchObject({
       wicketNumber: 2,
-      batter: "V. Kohli",
+      batter: "R. Sharma",
       dismissalType: "run_out",
       bowler: null
     });
     expect(sc.fallOfWickets[2]).toMatchObject({
       wicketNumber: 3,
       dismissalType: "caught",
-      bowler: "J. Bumrah"
+      bowler: "M. Starc"
     });
     expect(sc.bowlers[0].wickets).toBe(1);
     const caughtBatter = sc.batters.find((b: { name: string }) => b.name === caught.body.ball.outBatter);
-    expect(caughtBatter.dismissal).toBe("c (fielder not recorded) b J. Bumrah");
+    expect(caughtBatter.dismissal).toBe("caught b M. Starc");
   });
 });

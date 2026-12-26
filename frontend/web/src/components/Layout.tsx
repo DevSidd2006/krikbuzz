@@ -1,8 +1,10 @@
-import { Link, NavLink, Outlet } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../state/AuthContext";
 import { useMatch } from "../state/MatchContext";
 import { useTheme } from "../state/ThemeContext";
 import { KrikbuzzLogo } from "./KrikbuzzLogo";
+import { QuickJumpModal } from "./QuickJumpModal";
 import { RollingNumber } from "./RollingNumber";
 
 function connectionBadge(state: ReturnType<typeof useMatch>["connection"]) {
@@ -98,10 +100,24 @@ function ThemeIcon({ dark }: { dark: boolean }) {
 export function Layout() {
   const { theme, toggleTheme } = useTheme();
   const { user } = useAuth();
-  const { matches, match, connection, replayedBanner, dismissReplayBanner } = useMatch();
+  const { matches, matchId, selectMatch, match, connection, replayedBanner, dismissReplayBanner } =
+    useMatch();
+  const [jumpOpen, setJumpOpen] = useState(false);
+  const navigate = useNavigate();
   const badge = connectionBadge(connection);
   const nextTheme = theme === "dark" ? "light" : "dark";
   const liveCount = matches.filter((m) => m.status === "live").length;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setJumpOpen((prev) => !prev);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
 
   return (
     <div className="app-shell">
@@ -121,6 +137,15 @@ export function Layout() {
         </div>
 
         <nav className="sidebar-nav" aria-label="Main navigation">
+          <button
+            type="button"
+            className="sidebar-search-btn"
+            onClick={() => setJumpOpen(true)}
+            aria-label="Quick jump (Ctrl+K)"
+          >
+            <span>Quick jump</span>
+            <kbd className="kbd-hint">Ctrl+K</kbd>
+          </button>
           <NavLink to="/" end className="sidebar-link">
             <NavIcon name="match" />
             <span>Match centre</span>
@@ -153,7 +178,10 @@ export function Layout() {
               </Link>
             </div>
             <div className="sidebar-match-title">{match.title}</div>
-            <div className="sidebar-match-score">
+            <div
+              key={`${match.id}-${match.cycle}-${match.currentInnings}`}
+              className="sidebar-match-score"
+            >
               <strong>
                 <RollingNumber value={match.score.runs} />/<RollingNumber value={match.score.wickets} />
               </strong>{" "}
@@ -195,6 +223,15 @@ export function Layout() {
             </NavLink>
 
             <div className="topbar-actions">
+              <button
+                className="theme-btn"
+                type="button"
+                onClick={() => setJumpOpen(true)}
+                aria-label="Quick jump (Ctrl+K)"
+                title="Quick jump (Ctrl+K)"
+              >
+                <span>Search</span>
+              </button>
               <span className={badge.className} aria-live="polite">
                 {connection.kind === "live" && <span className="live-pulse" aria-hidden="true" />}
                 {badge.label}
@@ -235,8 +272,56 @@ export function Layout() {
           </div>
         )}
 
+        {matches.length > 0 && (
+          <nav className="match-ticker" aria-label="Quick switch matches">
+            <div className="match-ticker-inner">
+              <span className="match-ticker-label">Matches</span>
+              <div className="match-ticker-list">
+                {matches.map((m) => {
+                  const isActive = m.id === matchId;
+                  const scoreText =
+                    m.status === "upcoming"
+                      ? "Upcoming"
+                      : `${m.battingTeam.runs}/${m.battingTeam.wickets} (${m.battingTeam.overs})`;
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      className={`match-ticker-pill${isActive ? " is-active" : ""}`}
+                      aria-current={isActive ? "true" : undefined}
+                      onClick={() => {
+                        selectMatch(m.id);
+                        navigate("/");
+                      }}
+                    >
+                      {m.status === "live" && (
+                        <span className="live-pulse" aria-hidden="true" />
+                      )}
+                      <span className="match-ticker-teams">
+                        {m.battingTeam.code} v {m.bowlingTeam.code}
+                      </span>
+                      <span className="match-ticker-score">{scoreText}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <Link className="match-ticker-all" to="/matches">
+                All
+              </Link>
+            </div>
+          </nav>
+        )}
+
         <Outlet />
       </div>
+
+      <QuickJumpModal
+        open={jumpOpen}
+        onClose={() => setJumpOpen(false)}
+        matches={matches}
+        activeMatchId={matchId}
+        onSelectMatch={selectMatch}
+      />
 
       <nav className="mobile-nav" aria-label="Primary mobile navigation">
         <NavLink to="/" end aria-label="Match centre">

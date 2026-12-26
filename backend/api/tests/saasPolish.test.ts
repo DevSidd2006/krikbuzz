@@ -86,24 +86,24 @@ describe("Backend reliability polish", () => {
   it("scopes Ask answers to the team named in the question", async () => {
     const token = await adminToken();
 
-    // Innings 1: Bengaluru bat. V. Kohli scores 4, then one wide, then all out.
+    // Innings 1: India bat. R. Sharma scores 4, then one wide, then all out.
     expect((await simulate(token, { runsBatter: 4 })).status).toBe(201);
     expect(
       (await simulate(token, { runsBatter: 0, extrasType: "wide", runsExtras: 1 })).status
     ).toBe(201);
 
-    // Mumbai have not batted yet, so team-specific questions must refuse.
-    const mumbaiTopBefore = await ask("Who is the top scorer for Mumbai XI?");
+    // Australia have not batted yet, so team-specific questions must refuse.
+    const mumbaiTopBefore = await ask("Who is the top scorer for Australia?");
     expect(mumbaiTopBefore.grounded).toBe(false);
-    expect(mumbaiTopBefore.answer).toContain("Mumbai XI");
+    expect(mumbaiTopBefore.answer).toContain("Australia");
 
-    const mumbaiScoreBefore = await ask("What is Mumbai XI's score?");
+    const mumbaiScoreBefore = await ask("What is Australia's score?");
     expect(mumbaiScoreBefore.grounded).toBe(false);
-    expect(mumbaiScoreBefore.answer).toContain("Mumbai XI");
+    expect(mumbaiScoreBefore.answer).toContain("Australia");
 
-    const bengaluruTop = await ask("Who is the top scorer for Bengaluru XI?");
+    const bengaluruTop = await ask("Who is the top scorer for India?");
     expect(bengaluruTop.grounded).toBe(true);
-    expect(bengaluruTop.answer).toContain("V. Kohli");
+    expect(bengaluruTop.answer).toContain("R. Sharma");
     expect(bengaluruTop.answer).toContain("4 runs");
 
     for (let w = 0; w < 10; w += 1) {
@@ -115,34 +115,34 @@ describe("Backend reliability polish", () => {
       expect(res.status).toBe(201);
     }
 
-    // Innings 1 is over; Mumbai are 0/0 at the start of the chase.
+    // Innings 1 is over; Australia are 0/0 at the start of the chase.
     const matchRes = await request(ctx.app).get("/api/matches/demo");
     expect(matchRes.body.match.currentInnings).toBe(2);
 
     const currentScore = await ask("What is the score?");
     expect(currentScore.grounded).toBe(true);
-    expect(currentScore.answer).toContain("Mumbai XI are 0/0");
+    expect(currentScore.answer).toContain("Australia are 0/0");
 
-    const bengaluruScore = await ask("What is Bengaluru XI's score?");
+    const bengaluruScore = await ask("What is India's score?");
     expect(bengaluruScore.grounded).toBe(true);
-    expect(bengaluruScore.answer).toContain("Bengaluru XI are 5/10");
+    expect(bengaluruScore.answer).toContain("India are 5/10");
 
-    const bengaluruExtras = await ask("How many extras did Bengaluru XI have?");
+    const bengaluruExtras = await ask("How many extras did India have?");
     expect(bengaluruExtras.grounded).toBe(true);
-    expect(bengaluruExtras.answer).toContain("Bengaluru XI have 1 extras in innings 1");
+    expect(bengaluruExtras.answer).toContain("India have 1 extras in innings 1");
 
     const lastWicket = await ask("Who got the last wicket?");
     expect(lastWicket.grounded).toBe(true);
-    expect(lastWicket.answer).toContain("No wickets have fallen yet for Mumbai XI");
+    expect(lastWicket.answer).toContain("No wickets have fallen yet for Australia");
 
-    // Mumbai bowled in innings 1; Bengaluru have not bowled yet in innings 2.
-    const mumbaiBowler = await ask("Who is the best bowler for Mumbai XI?");
+    // Australia bowled in innings 1; India have not bowled yet in innings 2.
+    const mumbaiBowler = await ask("Who is the best bowler for Australia?");
     expect(mumbaiBowler.grounded).toBe(true);
     expect(mumbaiBowler.answer).toContain("wickets for");
 
-    const bengaluruBowler = await ask("Who is the best bowler for Bengaluru XI?");
+    const bengaluruBowler = await ask("Who is the best bowler for India?");
     expect(bengaluruBowler.grounded).toBe(false);
-    expect(bengaluruBowler.answer).toContain("Bengaluru XI");
+    expect(bengaluruBowler.answer).toContain("India");
   });
 
   it("returns 404 NOT_FOUND when subscribing push notifications for an unknown match", async () => {

@@ -74,7 +74,7 @@ export function ScorecardPanel({ scorecard }: ScorecardPanelProps) {
                           )}
                         </div>
                         <div className="batter-sub">
-                          {batter.out ? batter.dismissal ?? "out" : "not out"}
+                          {batter.out ? (batter.dismissal ?? "out").replace("c (fielder not recorded) b ", "caught b ").replace(/^st b /, "stumped b ") : "not out"}
                         </div>
                       </td>
                       <td className="num">
