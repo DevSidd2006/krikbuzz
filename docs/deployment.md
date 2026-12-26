@@ -1,8 +1,12 @@
 # Deployment readiness and release plan
 
-## Verified inventory
+## Latest live check
 
-Last re-verified on 26 December 2026 (IST) against live Railway, Vercel, and local Docker state.
+On 27 December 2026 (IST), `https://krikbuzz.devsidd.tech` returned HTTP 200. The Railway API `/api/ready` returned HTTP 200 with `database: "ok"` and `sportscore.enabled: true`. An admin-triggered 50-client WebSocket check passed with 144 ms maximum delivery time against the 1,000 ms target; reconnect replay and the next live ball also passed. The repository head at this check was `8339b73`. These checks do not prove which commit Vercel or Railway currently serves.
+
+## Historical infrastructure snapshot
+
+The inventory below was verified on 26 December 2026 (IST). Image tags, deployment IDs, credits, service settings, and blockers in this snapshot may have changed since then; confirm them in the hosting dashboards before a release or rollback.
 
 - **Source control**: Public `DevSidd2006/krikbuzz` repository on GitHub (default branch `master`), current deployed commit `f1cf8018d031a03e1d10c3f7854bfc8f0b579efb`.
 - **Frontend (Vercel)**: Project `krikbuzz` (`prj_tbmAN5HrMRYUIjpFqK7J17jpDUX6`), latest production deployment `dpl_4AzQwDfB3CDtUteCqVv4Qceto4ww` (`READY`, auto-synced to `master` at `f1cf8018d031a03e1d10c3f7854bfc8f0b579efb`). Verified production domains: `https://krikbuzz.devsidd.tech` and `https://krikbuzz-gamma-eight.vercel.app`.
@@ -66,12 +70,12 @@ Set these in the hosting platform's secret manager. Do not store them in `.env`,
 
 The previously exposed Groq and NVIDIA credentials must be revoked and replaced before deployment. OpenRouter should also be rotated if it was shared outside the secret manager.
 
-## Release blockers
+## Blockers recorded in the 26 December snapshot
 
 1. **No Railway managed backups or PITR**: Daily encrypted off-platform `pg_dump` is active and a live archive passed an isolated restore drill. Railway's managed backup schedules and PITR remain unavailable on the trial plan; upgrade to Pro if platform-managed recovery is required.
 2. **Custom API domain TLS pending**: `krikbuzz-api.devsidd.tech` is waiting on the `_railway-verify.krikbuzz-api.devsidd.tech` TXT ownership record before Railway issues its TLS certificate. Use `https://krikbuzz-api-staging-production.up.railway.app` until verified.
 3. **Single API replica**: Railway runs 1 replica of `krikbuzz-api-staging`. Production cross-instance Redis Pub/Sub fan-out has not yet been tested across 2 replicas.
-4. **SportScore disabled in production**: `SPORTSCORE_ENABLED=false` on `krikbuzz-api-staging`.
+4. **SportScore status has changed**: The 27 December readiness check returned `sportscore.enabled: true`. Confirm feed coverage and licensing before relying on real-match data.
 5. **Health check scope**: `/api/ready` verifies PostgreSQL (and SportScore budget status) but not Redis subscription readiness. Keep real WebSocket checks in smoke verification.
 6. **PostgreSQL major-version gap**: Local/CI use PostgreSQL 16 while Railway runs PostgreSQL 18.
 7. **Key rotation**: Previously exposed provider credentials (`GROQ_API_KEY`, `NVIDIA_API_KEY`, `OPENROUTER_API_KEY`) should be rotated if not already replaced.

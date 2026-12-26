@@ -1,4 +1,4 @@
-﻿
+
 ## 2026-12-25 16:33:02 +05:30 - Research Desk (agent-f14b586d-7ced-44ab-96e8-23cd9aa81260)
 - Studied existing live-score platforms (Sofascore, FotMob, Flashscore, OneFootball, LiveScore) for layouts, UX design, and platform navigation inspiration; produced a prioritized takeaways doc for Krikbuzz.
 - Files created: docs/score-platforms-ux-research.md (navigation/layout takeaways mapped to Krikbuzz's current frontend and locked Neutral Charcoal & Daylight White theme).
@@ -1351,3 +1351,9 @@ pm run build: PASS (	sc -b && vite build)
 - Verified live 50-client admin-triggered fan-out: PASS, p95/max 144 ms against 1,000 ms SLA; reconnect replay and subsequent live ball PASS. First run exposed a test-harness assumption about autonomous balls; rerun passed.
 - Files modified: backend/api/scripts/public-realtime-check.mjs, log.md. Interactive browser admin UI remains unchecked.
 
+
+### 2026-12-27 01:06:25 +05:30 | Chief of Staff | Repository cleanup
+- Removed 116 tracked generated Node compile-cache files and one tracked TypeScript build-info file from the working tree; added ignore rules to .gitignore.
+- Updated README.md and docs/deployment.md to distinguish the verified 27 December live checks from the stale 26 December infrastructure snapshot and corrected the SportScore status.
+- Verification: live frontend HTTP 200; API readiness HTTP 200 with database ok and SportScore enabled; git diff --check passed; ignore rules matched both generated artifact paths. Deployment identity remains unverified. No deployment or commit was made.
+- Files changed: .gitignore, README.md, docs/deployment.md, log.md; generated files deleted from frontend/web/node-compile-cache and frontend/web/tsconfig.app.tsbuildinfo.

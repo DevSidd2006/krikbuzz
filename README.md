@@ -61,7 +61,7 @@ Sign up through the app to create a fan account. There is no shared fan password
 | Chat | Implemented. Realtime messages, rate limit, and moderation. |
 | AI | Implemented. Post-commit ball commentary, grounded Ask answers, chat moderation, and three-highlight innings summaries with source labels. Deterministic fallback works without provider keys. |
 | Mobile and accessibility | Implemented locally. Responsive layout, loading and error states, semantic controls, and keyboard focus styling. |
-| Hosted deployment | A Vercel frontend and Railway API exist. Current settings and release gaps are tracked in [deployment status](docs/deployment.md). |
+| Hosted deployment | The public frontend runs on Vercel and the API runs on Railway. Live checks and known limits are in [deployment status](docs/deployment.md). |
 
 The real-match feed uses SportScore through `GET /api/real-matches` and `GET /api/real-matches/:id`. It does not create demo balls, predictions, or chat records. SportScore availability depends on its configuration and upstream service.
 
