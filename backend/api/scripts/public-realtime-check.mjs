@@ -179,19 +179,29 @@ try {
   await reconnect.waitFor(
     (messages) => messages.some(({ message }) => message.type === "replay_complete")
   );
+  const replayComplete = reconnect.messages.find(({ message }) => message.type === "replay_complete")?.message;
   const replaySeqs = reconnect.messages
-    .filter(({ message }) => message.type === "ball")
+    .filter(({ message }) => message.type === "ball" && message.seq <= replayComplete.lastSeq)
     .map(({ message }) => message.seq);
-  assert.deepEqual(replaySeqs, missedSeqs, "Reconnect replay was missing, duplicated, or reordered.");
+  const expectedReplaySeqs = Array.from(
+    { length: replayComplete.lastSeq - fanoutSeq },
+    (_, index) => fanoutSeq + index + 1
+  );
+  assert.deepEqual(replaySeqs, expectedReplaySeqs, "Reconnect replay was missing, duplicated, or reordered.");
+  assert(missedSeqs.every((seq) => replaySeqs.includes(seq)), "Triggered balls were absent from replay.");
 
   const liveSeq = await simulate(token, 1);
   await reconnect.waitFor(
     (messages) => messages.some(({ message }) => message.type === "ball" && message.seq === liveSeq)
   );
   const orderedSeqs = reconnect.messages
-    .filter(({ message }) => message.type === "ball")
+    .filter(({ message }) => message.type === "ball" && message.seq <= liveSeq)
     .map(({ message }) => message.seq);
-  assert.deepEqual(orderedSeqs, [...missedSeqs, liveSeq], "Live delivery did not follow replay in order.");
+  const expectedOrderedSeqs = Array.from(
+    { length: liveSeq - fanoutSeq },
+    (_, index) => fanoutSeq + index + 1
+  );
+  assert.deepEqual(orderedSeqs, expectedOrderedSeqs, "Live delivery did not follow replay in order.");
 
   console.log(
     JSON.stringify({

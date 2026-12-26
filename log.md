@@ -1327,3 +1327,27 @@ pm run build: PASS (	sc -b && vite build)
 - **2026-12-26 23:26:11 +05:30 | Senior Frontend Engineer:** Added shared `CricketIcon` component with 13 inline `24x24` cricket SVGs (`bat`, `ball`, `stumps`, `wicket`, `four`, `six`, `trophy`, `toss`, `over`, `lock`, `extras`, `pin`, `helmet`) per Cric's spec and wired them across navigation, scorecard, match centre, fixtures, and predictions while keeping numeric ball pills and `RealMatchesPage` clean. | Files created/modified: `frontend/web/src/components/CricketIcon.tsx`, `frontend/web/src/components/Layout.tsx`, `frontend/web/src/components/ScorecardPanel.tsx`, `frontend/web/src/pages/MatchCentrePage.tsx`, `frontend/web/src/pages/MatchesPage.tsx`, `frontend/web/src/pages/PredictionsPage.tsx`, `frontend/web/src/styles.css`, `log.md` | Verification: `npm run typecheck` (`tsc -b --noEmit`) PASS; WCAG 2.2 AA contrast check PASS (16/16). `verify-p1.mjs` hit the known Windows `esbuild` temp-file `Access is denied` error. Not deployed or visually verified in a live browser.
 
 - 2026-12-26 23:32:12 +05:30 | Chief of Staff | Reviewed final release readiness against docs/checklist.md, docs/info.md, git status, and recent deployment log. Files modified: log.md only. Key output: backend image fcb3dfd is reported live; frontend icon changes remain uncommitted; recommend publishing verified frontend changes, rerunning public 50-client/reconnect test, then rehearsing walkthrough. No deployment or live retest performed.
+
+## 2026-12-26 23:40:00 +05:30 — QA Tester
+- **Summary:** Executed live evaluation stress tests against `https://krikbuzz-api-staging-production.up.railway.app` and live frontends (`https://krikbuzz-gamma-eight.vercel.app`, `https://krikbuzz.devsidd.tech`) covering the Round 2 checklist (`docs/checklist.md`).
+- **Files created/modified:** Appended entry to `C:\Users\Sid\krikbuzz\log.md`. Scratch scripts kept outside repo.
+- **Verification status: PASS** (with documented unchecked items).
+  - **Smoke & frontends:** `/api/health` 200, `/api/ready` 200 (`db=ok`, `sportscore enabled=true`, `used24h=1/8000`), `/api/real-matches` 200 (`9` fresh matches). Both Vercel frontends returned HTTP 200.
+  - **50-client WS connect & fan-out (20 pts):** 50/50 connected (`max 1538 ms`, `p95 1524 ms`). Live balls `seq 17797–17799` delivered to 50/50 clients with 0 drops, 0 duplicates, 0 ordering errors. First-to-last client spread: 267 ms, 49 ms, 630 ms (`max 630 ms < 1000 ms` SLA).
+  - **Reconnect replay (20 pts / 12 pts):** 10/10 dropped clients at `seq 17799` reconnected and received missed `seq 17800–17802` in order with 0 duplicates, then resumed live stream.
+  - **100-client WS burst:** 100/100 connected and received `replay_complete` in `2187 ms` wall time (`p95 2116 ms`, `max 2169 ms`), 0 failures.
+  - **HTTP concurrency (300 requests, 7 endpoints):** 300/300 HTTP 200, 0 5xx errors. Slowest endpoint under 50-way burst: `GET /api/matches/demo` (`p95 984 ms`, `max 985 ms`).
+  - **Auth & role gating (10 pts):** Unauth `/simulate` 401; signup with spoofed `role: "admin"` forced `"fan"` (201); fan `/simulate` 403.
+  - **Predictions (15 pts):** Already-started over rejected with 409 `CONFLICT`; 5 concurrent duplicate picks produced exactly 1 x 201 and 4 x 409.
+  - **Fan chat (10 pts):** 6 rapid posts produced 5 x 201 and 1 x 429 `RATE_LIMITED`.
+  - **AI Ask (18 pts):** Live score grounded (117 ms); unknown batter refused without hallucination (296 ms).
+- **Unchecked:** Admin-triggered `simulate` end-to-end server-push latency (no admin credential in session; measured client-side spread on live demo balls instead), AI abuse moderation block (`422`), and interactive browser/admin UI checks.
+
+- 2026-12-26 23:43:36 +05:30 | Chief of Staff | Checked admin credential documentation, local credential inventory, and saved browser access. Files modified: log.md only. Result: production admin login is not available in saved access records; README example and test fixture are not live credentials. No login attempted or secret disclosed.
+
+### 2026-12-27 00:17:04 +05:30 | Chief of Staff | Admin realtime verification
+- Used the supplied admin login through secure key storage; live API login returned admin role.
+- Updated backend/api/scripts/public-realtime-check.mjs so replay validation accepts autonomous demo balls while requiring every sequence exactly once in order.
+- Verified live 50-client admin-triggered fan-out: PASS, p95/max 144 ms against 1,000 ms SLA; reconnect replay and subsequent live ball PASS. First run exposed a test-harness assumption about autonomous balls; rerun passed.
+- Files modified: backend/api/scripts/public-realtime-check.mjs, log.md. Interactive browser admin UI remains unchecked.
+
