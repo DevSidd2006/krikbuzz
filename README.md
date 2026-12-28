@@ -1,3 +1,7 @@
+
+
+https://github.com/user-attachments/assets/853deef7-abfe-4194-be27-f70dea343a94
+
 # Krikbuzz Live
 
 Krikbuzz Live is a cricket match centre with a continuously simulated demo match and a separate read-only feed of real fixtures. The `demo` match generates a delivery every 2.5 seconds by default and starts a new cycle after a match ends. Signed-in fans can follow the score, replay missed balls, predict over totals, chat, and ask questions about stored match data.
